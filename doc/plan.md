@@ -26,7 +26,7 @@ from a Fastmail account, synced over JMAP with Jinx (`../jinx`).
   which notes are open as stickies, frame, floating, translucency,
   collapsed, typeface and size.  Two clients may show different sets of
   stickies in different places.
-- **Formatting is a subset of HTML:** bold, italic and links.  Lists
+- **Formatting is a subset of HTML:** bold, italic, underline and links.  Lists
   would be nice, and come later if the editor can support them; Stickies
   has none.  A note whose body holds markup outside the subset warns on
   the first edit that saving will lose it.
@@ -80,7 +80,8 @@ restored per note.
 
 ### 4. Text
 
-HTML subset to `AttributedString` and back: bold, italic, links.  The
+HTML subset to `AttributedString` and back: bold, italic, underline,
+links.  The
 unsupported-markup warning.  A spike on whether SwiftUI's rich
 `TextEditor` can do lists, or whether lists mean a wrapped `NSTextView`.
 

@@ -60,7 +60,7 @@ through the API is stored as sent, plus a trailing newline.
 
 ## Consequences
 
-For Jinx:
+For Jinx, if it took these on (it will not; see below):
 
 1. **Properties that must travel together.**  Jinx diffs to build
    patches, so a body edit yields `{ body }` alone, which the server
@@ -80,6 +80,16 @@ For Jinx:
 5. Unrequested `showMessage` responses are harmless: JinxWire matches
    responses by call id.
 
+## Where the workarounds live
+
+The server bugs (`ids` and `properties` ignored, `lastSaved` required,
+`body` and `isHTML` inseparable) are expected to be fixed, so Jinx does
+not learn about them.  Posties wraps `JMAPClient` in a transport of its
+own that adds `isHTML: true` to any `Note/set` update setting `body`,
+adds `lastSaved` to creates, and filters `Note/get` lists to the ids
+asked for.  When the server is fixed, that file and the line installing
+it are deleted.
+
 For Posties:
 
 - New notes must set `lastSaved`.
@@ -88,9 +98,16 @@ For Posties:
 - Only the primary account has Notes, so "two accounts" means two
   sessions with two tokens, not two accounts in one session.
 
+## What the web editor writes
+
+A note written by hand in Fastmail's web editor (2026-12-15) came back as
+a complete document with a `<div>` per line, `<div><br></div>` for a
+blank line, `<b>`, `<i>`, `<u>` and `<a href>`.  The editor puts `&nbsp;`
+on both sides of each formatted run, where a plain space was typed.  It
+has no list markup; whether the editor can make lists is untested.
+
 ## Not yet probed
 
-- What Fastmail's web editor and Apple Notes write for bold, italic,
-  links and lists.  This needs a person to edit a note in each.
+- What Apple Notes writes.
 - Destroy.  The probe note `6D50FBBC-FD44-4867-B879-3CDB62A620D7`
   ("🟢 Probe sticky") is still in the test account.

@@ -16,7 +16,10 @@ from a Fastmail account, synced over JMAP with Jinx (`../jinx`).
   character of its note's title is a colored circle emoji, in which case
   the sticky takes that color and the emoji (and one following space) is
   hidden.  Changing color rewrites the title, so color syncs and shows in
-  Fastmail's web UI.
+  Fastmail's web UI.  The emoji names the background color; ⚫ and ⚪
+  are literal, giving white text on black and black text on white.
+  Every sticky has a thin border, so that a white one stays visible on a
+  light desktop.
 - **A sticky has a title bar** showing the title, where it is edited.
   To be refined later.
 - **Everything else is local-only state**, keyed by account and note id:
@@ -86,5 +89,4 @@ Typeface and size, translucency, live updates from push.
 
 ## Open questions
 
-- Which circle emoji count as colors, and what do ⚫ and ⚪ mean?
 - Where new stickies are created when there are several accounts.

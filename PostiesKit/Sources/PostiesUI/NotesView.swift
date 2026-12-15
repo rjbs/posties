@@ -29,6 +29,12 @@ struct NotesView: View {
       .disabled(selection.isEmpty)
     }
     .task { await model.load() }
+    .onAppear { NotesWindow.isOpen = true }
+    .onDisappear {
+      // Every window closes as the app quits, which is not closing this
+      // one to keep it closed.
+      if !model.isTerminating { NotesWindow.isOpen = false }
+    }
   }
 
   private var list: some View {

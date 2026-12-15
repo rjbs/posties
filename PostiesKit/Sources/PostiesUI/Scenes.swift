@@ -42,6 +42,9 @@ public struct PostiesScenes: Scene {
       NotesView()
         .environment(model)
     }
+    // Shown at launch only if it was open when Posties last quit.  When
+    // closed, Window > Notes opens it.
+    .defaultLaunchBehavior(NotesWindow.isOpen ? .presented : .suppressed)
     .commands {
       CommandGroup(replacing: .newItem) {
         Button("New Sticky") { model.newSticky() }
@@ -49,6 +52,9 @@ public struct PostiesScenes: Scene {
       }
       FormatCommands()
       StickyCommands(model: model)
+      CommandGroup(before: .windowArrangement) {
+        NotesWindowButton()
+      }
     }
 
     Settings {
@@ -62,5 +68,26 @@ public struct PostiesScenes: Scene {
       }
       .environment(model)
     }
+  }
+}
+
+/// Whether the Notes window is open, remembered from one run to the next.
+/// It is open the first time Posties runs.
+enum NotesWindow {
+  @MainActor static var isOpen: Bool {
+    get { UserDefaults.standard.object(forKey: "notesWindowOpen") as? Bool ?? true }
+    set { UserDefaults.standard.set(newValue, forKey: "notesWindowOpen") }
+  }
+}
+
+/// Window > Notes, which opens the Notes window or brings it forward.
+/// SwiftUI does not list it in the Window menu itself.
+private struct NotesWindowButton: View {
+  @Environment(\.openWindow) private var openWindow
+
+  var body: some View {
+    Button("Notes") { openWindow(id: "notes") }
+      .keyboardShortcut("l")
+    Divider()
   }
 }

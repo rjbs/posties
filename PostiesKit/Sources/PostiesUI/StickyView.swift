@@ -15,7 +15,11 @@ struct StickyView: View {
       StickyTitleBar(controller: controller, note: note, color: color)
       if !controller.layout.isCollapsed {
         if let note {
-          NoteTextView(controller: controller, note: note, color: color)
+          NoteTextView(
+            controller: controller,
+            note: note,
+            look: TextLook(font: model.textFont, color: NSColor(color.text))
+          )
         } else {
           Text("This note is gone.")
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

@@ -6,7 +6,7 @@ import SwiftUI
 struct NoteTextView: NSViewRepresentable {
   let controller: StickyWindowController
   let note: Note
-  let color: StickyColor
+  let look: TextLook
   @Environment(AppModel.self) private var model
 
   func makeCoordinator() -> NoteEditor {
@@ -22,12 +22,12 @@ struct NoteTextView: NSViewRepresentable {
     let textView = scrollView.documentView as! NSTextView
     context.coordinator.attach(to: textView)
     controller.editor = context.coordinator
-    context.coordinator.show(note, in: color)
+    context.coordinator.show(note, in: look)
     return scrollView
   }
 
   func updateNSView(_ scrollView: NSScrollView, context: Context) {
-    context.coordinator.show(note, in: color)
+    context.coordinator.show(note, in: look)
   }
 }
 
@@ -47,7 +47,7 @@ final class NoteEditor: NSObject, NSTextViewDelegate, NSTextStorageDelegate {
   let ref: StickyRef
   private weak var model: AppModel?
   private weak var textView: NSTextView?
-  private var look = TextLook(font: .systemFont(ofSize: 13), color: .black)
+  private var look: TextLook?
   /// What the view held when last read from the note or saved to it.
   private var shown: RichText?
   /// What the note has that Posties cannot keep.
@@ -74,11 +74,11 @@ final class NoteEditor: NSObject, NSTextViewDelegate, NSTextStorageDelegate {
     textView.textContainerInset = NSSize(width: 4, height: 6)
   }
 
-  /// Shows the note, in the sticky's color.
-  func show(_ note: Note, in color: StickyColor) {
+  /// Shows the note, drawn as `look` says.
+  func show(_ note: Note, in look: TextLook) {
     guard let textView else { return }
     textView.isEditable = !note.isReadOnly
-    recolor(textView, NSColor(color.text))
+    apply(look, to: textView)
 
     let imported = note.isHTML
       ? RichText.parse(html: note.body)
@@ -92,14 +92,17 @@ final class NoteEditor: NSObject, NSTextViewDelegate, NSTextStorageDelegate {
     textView.setSelectedRange(NSRange(location: min(selection.location, length), length: 0))
   }
 
-  private func recolor(_ textView: NSTextView, _ color: NSColor) {
-    guard look.color != color else { return }
-    look.color = color
-    textView.insertionPointColor = color
-    textView.linkTextAttributes = [.foregroundColor: color, .underlineStyle: NSUnderlineStyle.single.rawValue, .cursor: NSCursor.pointingHand]
+  /// Draws the text in a new font or color, when either has changed.
+  /// Only attributes change, so the text, the selection and undo are
+  /// untouched.
+  private func apply(_ look: TextLook, to textView: NSTextView) {
+    guard look != self.look else { return }
+    self.look = look
+    textView.insertionPointColor = look.color
+    textView.linkTextAttributes = [.foregroundColor: look.color, .underlineStyle: NSUnderlineStyle.single.rawValue, .cursor: NSCursor.pointingHand]
     textView.typingAttributes = look.attributes(for: TextLook.style(of: textView.typingAttributes))
     if let storage = textView.textStorage, storage.length > 0 {
-      storage.addAttribute(.foregroundColor, value: color, range: NSRange(location: 0, length: storage.length))
+      normalize(storage, in: NSRange(location: 0, length: storage.length))
     }
   }
 
@@ -196,6 +199,7 @@ final class NoteEditor: NSObject, NSTextViewDelegate, NSTextStorageDelegate {
   }
 
   private func normalize(_ storage: NSTextStorage, in range: NSRange) {
+    guard let look else { return }
     storage.enumerateAttributes(in: range) { attributes, range, _ in
       storage.setAttributes(look.attributes(for: TextLook.style(of: attributes)), range: range)
     }

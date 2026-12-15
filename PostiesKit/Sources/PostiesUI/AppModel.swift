@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import JinxStore
 import Observation
@@ -43,6 +44,31 @@ public final class AppModel {
   @ObservationIgnored private var opening: Set<StickyRef> = []
   @ObservationIgnored private let registry = AccountRegistry()
   @ObservationIgnored private var loading: Task<Void, Never>?
+
+  // MARK: - Appearance
+  //
+  // The typeface and size of every sticky's text.  They are this Mac's
+  // preference, kept in user defaults; nothing about them syncs.
+
+  /// The font family, or `nil` for the system font.
+  public var fontFamily: String? = UserDefaults.standard.string(forKey: "fontFamily") {
+    didSet { UserDefaults.standard.set(fontFamily, forKey: "fontFamily") }
+  }
+
+  public var fontSize: Double = UserDefaults.standard.object(forKey: "fontSize") as? Double ?? 13 {
+    didSet { UserDefaults.standard.set(fontSize, forKey: "fontSize") }
+  }
+
+  /// The font stickies are drawn in, at a size kept between 8 and 72
+  /// points.  A family no longer installed falls back to the system font.
+  var textFont: NSFont {
+    let size = CGFloat(min(max(fontSize, 8), 72))
+    guard let fontFamily,
+          NSFontManager.shared.availableFontFamilies.contains(fontFamily),
+          let font = NSFont(descriptor: NSFontDescriptor(fontAttributes: [.family: fontFamily]), size: size)
+    else { return .systemFont(ofSize: size) }
+    return font
+  }
 
   public init() {}
 

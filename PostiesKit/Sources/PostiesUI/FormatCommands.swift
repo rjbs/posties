@@ -83,12 +83,11 @@ enum TextStyleToggle {
   private func applying(_ on: Bool, to attributes: [NSAttributedString.Key: Any]) -> [NSAttributedString.Key: Any] {
     var attributes = attributes
     switch self {
-    case .bold, .italic:
-      guard let font = attributes[.font] as? NSFont else { return attributes }
-      let trait: NSFontTraitMask = self == .bold ? .boldFontMask : .italicFontMask
-      attributes[.font] = on
-        ? NSFontManager.shared.convert(font, toHaveTrait: trait)
-        : NSFontManager.shared.convert(font, toNotHaveTrait: trait)
+    // The editor redraws the font from these as the change is processed.
+    case .bold:
+      attributes[.postiesBold] = on
+    case .italic:
+      attributes[.postiesItalic] = on
     case .underline:
       attributes[.underlineStyle] = on ? NSUnderlineStyle.single.rawValue : nil
     }

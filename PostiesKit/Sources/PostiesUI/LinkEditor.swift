@@ -110,8 +110,35 @@ enum LinkEditor {
     if let url = pasteboard.readObjects(forClasses: [NSURL.self])?.first as? URL, url.scheme != nil {
       return url.absoluteString
     }
-    guard let string = pasteboard.string(forType: .string)?.trimmingCharacters(in: .whitespacesAndNewlines),
-          string.range(of: #"^(https?|mailto):\S+$"#, options: .regularExpression) != nil else { return nil }
-    return string
+    return pastedAddress(from: pasteboard)
+  }
+}
+
+/// A sticky's text view.  Pasting an address over selected text links the
+/// text to it, as in Notes and most editors, rather than replacing it.
+final class StickyTextView: NSTextView {
+  override func paste(_ sender: Any?) {
+    guard isEditable, let address = LinkEditor.pastedAddress(), selectedRange().length > 0 else {
+      super.paste(sender)
+      return
+    }
+    LinkEditor.apply(address, to: LinkEditor.Target(range: selectedRange(), link: nil), in: self)
+  }
+}
+
+extension LinkEditor {
+  /// The address on the clipboard, if the clipboard holds just one.
+  static func pastedAddress(from pasteboard: NSPasteboard = .general) -> String? {
+    guard let string = pasteboard.string(forType: .string) else { return nil }
+    return address(ifWhole: string)
+  }
+
+  /// `text` as an address, if it is one and nothing more: an absolute URL
+  /// with no spaces in it.
+  nonisolated static func address(ifWhole text: String) -> String? {
+    let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard text.range(of: #"^[A-Za-z][A-Za-z0-9+.-]*:\S+$"#, options: .regularExpression) != nil,
+          let url = URL(string: text), url.scheme != nil else { return nil }
+    return text
   }
 }

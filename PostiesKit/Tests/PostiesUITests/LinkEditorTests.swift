@@ -84,3 +84,23 @@ private func checkApply(
   #expect(LinkEditor.address(from: "mailto:someone@x.test") == "mailto:someone@x.test")
   #expect(LinkEditor.address(from: "  ") == nil)
 }
+
+@Test func onlyAWholeAddressIsPastedAsALink() {
+  #expect(LinkEditor.address(ifWhole: " https://x.test/a?b=c \n") == "https://x.test/a?b=c")
+  #expect(LinkEditor.address(ifWhole: "mailto:a@b.test") == "mailto:a@b.test")
+  #expect(LinkEditor.address(ifWhole: "see https://x.test/") == nil)
+  #expect(LinkEditor.address(ifWhole: "https://x.test/ and more") == nil)
+  #expect(LinkEditor.address(ifWhole: "x.test") == nil)
+  #expect(LinkEditor.address(ifWhole: "note: this") == nil)
+}
+
+@MainActor @Test func pastingAnAddressOverTextLinksIt() {
+  let pasteboard = NSPasteboard(name: NSPasteboard.Name("posties-test-\(UUID())"))
+  pasteboard.clearContents()
+  pasteboard.setString("https://x.test/", forType: .string)
+  let view = textView([[Run("see this")]], selected: NSRange(location: 4, length: 4))
+  let address = LinkEditor.pastedAddress(from: pasteboard)
+  LinkEditor.apply(address, to: LinkEditor.Target(range: view.selectedRange(), link: nil), in: view)
+  #expect(RichText(view.attributedString()) == RichText(paragraphs: [[Run("see "), link("https://x.test/", "this")]]))
+  pasteboard.releaseGlobally()
+}

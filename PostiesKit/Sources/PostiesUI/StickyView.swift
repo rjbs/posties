@@ -204,7 +204,12 @@ struct DraftStickyView: View {
     .background(color.body)
     .overlay(Rectangle().strokeBorder(color.border, style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
     .environment(\.colorScheme, .light)
-    .task { isFocused = true }
+    .defaultFocus($isFocused, true)
+    .task {
+      // The window becomes key just after the view appears.
+      await Task.yield()
+      isFocused = true
+    }
   }
 
   private func commit() {

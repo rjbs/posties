@@ -72,6 +72,9 @@ final class StickyWindowController: NSObject, NSWindowDelegate {
 
   func show() {
     window.makeKeyAndOrderFront(nil)
+    // SwiftUI can focus the title field of a draft only from a hosting
+    // view that is first responder.
+    if isDraft { window.makeFirstResponder(window.contentView) }
   }
 
   func close() {

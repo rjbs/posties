@@ -150,12 +150,39 @@ extension NoteAccount {
         );
         """)
     }
+    // The frame is the expanded one, even while collapsed, in screen
+    // coordinates; it is null until the sticky has been placed.
+    migrator.registerMigration("posties-2") { db in
+      try db.execute(sql: """
+        ALTER TABLE posties_sticky ADD COLUMN x REAL;
+        ALTER TABLE posties_sticky ADD COLUMN y REAL;
+        ALTER TABLE posties_sticky ADD COLUMN width REAL;
+        ALTER TABLE posties_sticky ADD COLUMN height REAL;
+        ALTER TABLE posties_sticky ADD COLUMN is_floating INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE posties_sticky ADD COLUMN is_collapsed INTEGER NOT NULL DEFAULT 0;
+        """)
+    }
     try migrator.migrate(pool)
     return pool
   }
 }
 
 // MARK: - Stickies
+
+/// How a sticky's window is laid out on this Mac.  None of it syncs: two
+/// Macs may show the same note in different places, or not at all.
+public struct StickyLayout: Sendable, Hashable {
+  /// The window's frame when expanded, or `nil` for one never placed.
+  public var frame: CGRect?
+  public var isFloating: Bool
+  public var isCollapsed: Bool
+
+  public init(frame: CGRect? = nil, isFloating: Bool = false, isCollapsed: Bool = false) {
+    self.frame = frame
+    self.isFloating = isFloating
+    self.isCollapsed = isCollapsed
+  }
+}
 
 /// What Posties keeps locally about stickies, in the account's database.
 public struct StickyStore: Sendable {
@@ -180,6 +207,44 @@ public struct StickyStore: Sendable {
           ON CONFLICT (key) DO UPDATE SET is_open = excluded.is_open
           """,
         arguments: [key.rawValue, isOpen]
+      )
+    }
+  }
+
+  /// A sticky's layout, or the default for a note never shown as one.
+  public func layout(_ key: LocalKey) async throws -> StickyLayout {
+    try await database.read { db in
+      guard let row = try Row.fetchOne(
+        db,
+        sql: "SELECT x, y, width, height, is_floating, is_collapsed FROM posties_sticky WHERE key = ?",
+        arguments: [key.rawValue]
+      ) else { return StickyLayout() }
+      var frame: CGRect?
+      if let x: Double = row["x"], let y: Double = row["y"],
+         let width: Double = row["width"], let height: Double = row["height"] {
+        frame = CGRect(x: x, y: y, width: width, height: height)
+      }
+      return StickyLayout(frame: frame, isFloating: row["is_floating"], isCollapsed: row["is_collapsed"])
+    }
+  }
+
+  /// Records a sticky's layout, leaving whether it is open alone.
+  public func setLayout(_ key: LocalKey, _ layout: StickyLayout) async throws {
+    try await database.write { db in
+      try db.execute(
+        sql: """
+          INSERT INTO posties_sticky (key, is_open, x, y, width, height, is_floating, is_collapsed)
+          VALUES (?, 1, ?, ?, ?, ?, ?, ?)
+          ON CONFLICT (key) DO UPDATE SET
+            x = excluded.x, y = excluded.y, width = excluded.width, height = excluded.height,
+            is_floating = excluded.is_floating, is_collapsed = excluded.is_collapsed
+          """,
+        arguments: [
+          key.rawValue,
+          layout.frame.map { Double($0.minX) }, layout.frame.map { Double($0.minY) },
+          layout.frame.map { Double($0.width) }, layout.frame.map { Double($0.height) },
+          layout.isFloating, layout.isCollapsed,
+        ]
       )
     }
   }

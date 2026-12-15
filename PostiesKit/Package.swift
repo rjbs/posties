@@ -2,8 +2,9 @@
 import PackageDescription
 
 // PostiesKit is everything Posties does apart from its windows: the
-// notes mirror over Jinx (PostiesKit) and a command-line tool for
-// driving it without the app (posties).
+// notes mirror over Jinx and the local sticky state (PostiesKit), and a
+// command-line tool for
+// driving the mirror without the app (posties). 
 let package = Package(
   name: "PostiesKit",
   platforms: [
@@ -15,6 +16,7 @@ let package = Package(
   ],
   dependencies: [
     .package(path: "../../jinx"),
+    .package(url: "https://github.com/groue/GRDB.swift.git", from: "7.0.0"),
   ],
   targets: [
     .target(
@@ -25,6 +27,7 @@ let package = Package(
         .product(name: "JinxPatch", package: "jinx"),
         .product(name: "JinxStore", package: "jinx"),
         .product(name: "JinxWire", package: "jinx"),
+        .product(name: "GRDB", package: "GRDB.swift"),
       ]
     ),
     .executableTarget(
@@ -36,6 +39,8 @@ let package = Package(
       dependencies: [
         "PostiesKit",
         .product(name: "JinxJSON", package: "jinx"),
+        .product(name: "JinxStore", package: "jinx"),
+        .product(name: "GRDB", package: "GRDB.swift"),
         .product(name: "JinxWire", package: "jinx"),
       ]
     ),

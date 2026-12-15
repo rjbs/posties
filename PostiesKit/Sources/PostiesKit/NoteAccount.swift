@@ -1,4 +1,5 @@
 import Foundation
+import GRDB
 import Jinx
 import JinxJSON
 import JinxPatch
@@ -17,8 +18,8 @@ public enum NoteAccountError: Error, LocalizedError {
   }
 }
 
-/// One Fastmail account's notes: a Jinx mirror of its Note objects in a
-/// database file of its own.
+/// One Fastmail account's notes: a Jinx mirror of its Note objects, and
+/// Posties' local state about them, in a database file of its own.
 ///
 /// Only the session's primary account for Notes has any, so a token
 /// names exactly one account.  Posties keeps several accounts by
@@ -28,10 +29,12 @@ public final class NoteAccount: Sendable {
 
   public let engine: SyncEngine<GRDBSyncStore>
   public let accountId: String
+  public let stickies: StickyStore
 
-  init(engine: SyncEngine<GRDBSyncStore>, accountId: String) {
+  init(engine: SyncEngine<GRDBSyncStore>, accountId: String, database: any DatabaseWriter) {
     self.engine = engine
     self.accountId = accountId
+    self.stickies = StickyStore(database: database)
   }
 
   /// Opens the account whose token is `token`, keeping its mirror in
@@ -59,13 +62,18 @@ public final class NoteAccount: Sendable {
       accountId = id
     }
 
-    let store = try GRDBSyncStore(path: directory.appending(path: "notes.sqlite").path)
+    let database = try openDatabase(at: directory.appending(path: "notes.sqlite"))
     let engine = try SyncEngine(
-      configuration: SyncConfiguration(accountId: accountId, types: [NoteTypes.note]),
+      configuration: SyncConfiguration(
+        accountId: accountId,
+        types: [NoteTypes.note],
+        // The app and the command-line tool may share the database.
+        signalName: "systems.semiotic.posties.\(accountId)"
+      ),
       transport: transport,
-      store: store
+      store: GRDBSyncStore(writer: database)
     )
-    return NoteAccount(engine: engine, accountId: accountId)
+    return NoteAccount(engine: engine, accountId: accountId, database: database)
   }
 
   /// Pushes local changes and pulls the server's, once.
@@ -116,5 +124,63 @@ public final class NoteAccount: Sendable {
 
   public func destroy(_ note: Note) async throws {
     try await engine.destroy(note.key)
+  }
+}
+
+// MARK: - The database
+
+extension NoteAccount {
+  /// Opens the account's database, with Jinx's tables and Posties' own.
+  ///
+  /// A sticky's row references its note's row in Jinx's object table, so
+  /// a note destroyed, here or on the server, takes its sticky with it.
+  /// It references the local key rather than the server's id so that a
+  /// note made here can be a sticky before it has been pushed.
+  static func openDatabase(at url: URL) throws -> any DatabaseWriter {
+    var configuration = Configuration()
+    configuration.foreignKeysEnabled = true
+    let pool = try DatabasePool(path: url.path, configuration: configuration)
+    var migrator = DatabaseMigrator()
+    GRDBSyncStore.registerMigrations(in: &migrator)
+    migrator.registerMigration("posties-1") { db in
+      try db.execute(sql: """
+        CREATE TABLE posties_sticky (
+          key     INTEGER PRIMARY KEY REFERENCES jinx_object(key) ON DELETE CASCADE,
+          is_open INTEGER NOT NULL
+        );
+        """)
+    }
+    try migrator.migrate(pool)
+    return pool
+  }
+}
+
+// MARK: - Stickies
+
+/// What Posties keeps locally about stickies, in the account's database.
+public struct StickyStore: Sendable {
+  let database: any DatabaseWriter
+
+  /// The notes shown as stickies, by local key.
+  public func openKeys() async throws -> [LocalKey] {
+    try await database.read { db in
+      try Int64.fetchAll(db, sql: "SELECT key FROM posties_sticky WHERE is_open ORDER BY key")
+        .map(LocalKey.init)
+    }
+  }
+
+  /// Shows a note as a sticky, or stops showing it.  Closing a sticky
+  /// keeps its row, so that what is kept about it locally survives until
+  /// it is opened again.
+  public func setOpen(_ key: LocalKey, _ isOpen: Bool) async throws {
+    try await database.write { db in
+      try db.execute(
+        sql: """
+          INSERT INTO posties_sticky (key, is_open) VALUES (?, ?)
+          ON CONFLICT (key) DO UPDATE SET is_open = excluded.is_open
+          """,
+        arguments: [key.rawValue, isOpen]
+      )
+    }
   }
 }

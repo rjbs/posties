@@ -3,7 +3,7 @@ import PostiesKit
 import SwiftUI
 
 /// The Format menu: bold, italic and underline, the styles a sticky
-/// keeps, and lists.
+/// keeps, lists, and links.
 ///
 /// SwiftUI's `TextFormattingCommands` enables its items only for SwiftUI's
 /// own text views, so with a sticky's NSTextView focused they were
@@ -24,6 +24,9 @@ struct FormatCommands: Commands {
         .keyboardShortcut("8", modifiers: [.command, .shift])
       Button("Numbered List") { Self.toggle(.numbered) }
         .keyboardShortcut("9", modifiers: [.command, .shift])
+      Divider()
+      Button("Add Link…") { Self.editLink() }
+        .keyboardShortcut("k")
     }
   }
 
@@ -31,6 +34,12 @@ struct FormatCommands: Commands {
   private static func toggle(_ style: TextStyleToggle) {
     guard let textView = NSApp.keyWindow?.firstResponder as? NSTextView else { return }
     style.toggle(in: textView)
+  }
+
+  @MainActor
+  private static func editLink() {
+    guard let textView = NSApp.keyWindow?.firstResponder as? NSTextView, textView.isEditable else { return }
+    LinkEditor.ask(in: textView)
   }
 
   @MainActor

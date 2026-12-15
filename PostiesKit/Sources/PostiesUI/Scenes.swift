@@ -1,13 +1,20 @@
 import AppKit
 import SwiftUI
 
-/// The app delegate, which owns the model so that it can tell the model
-/// when the app is quitting.
+/// The app delegate, which owns the model, so that it can reopen stickies
+/// at launch and tell the model when the app is quitting.
 @MainActor
 public final class PostiesAppDelegate: NSObject, NSApplicationDelegate {
   public let model = AppModel()
 
   override public init() {}
+
+  public func applicationDidFinishLaunching(_ notification: Notification) {
+    Task {
+      await model.load()
+      await model.restoreStickies()
+    }
+  }
 
   public func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
     model.isTerminating = true
@@ -15,8 +22,8 @@ public final class PostiesAppDelegate: NSObject, NSApplicationDelegate {
   }
 }
 
-/// Every scene Posties has: the notes list, a window per sticky, and the
-/// account settings.
+/// Every scene Posties has: the notes list and the account settings.
+/// Stickies are not a scene; see StickyWindowController.
 public struct PostiesScenes: Scene {
   let model: AppModel
 
@@ -30,19 +37,9 @@ public struct PostiesScenes: Scene {
         .environment(model)
     }
     .commands {
-      // A sticky is opened for a note, never empty, so there is no
-      // File > New Window.
+      // Stickies are opened from notes, so there is no File > New.
       CommandGroup(replacing: .newItem) {}
     }
-
-    WindowGroup("Sticky", for: StickyRef.self) { $ref in
-      StickyView(ref: ref)
-        .environment(model)
-    }
-    // Posties reopens stickies itself, from the database, so that the
-    // set open survives however the app last quit.
-    .restorationBehavior(.disabled)
-    .defaultSize(width: 240, height: 200)
 
     Settings {
       AccountsSettings()

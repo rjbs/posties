@@ -2,8 +2,7 @@ import PostiesKit
 import SwiftUI
 
 /// What is inside a sticky's window: a title bar and the note's body, in
-/// the note's color.  The body is still a read-only stand-in; editing
-/// comes in phase 4 of the plan.
+/// the note's color.
 struct StickyView: View {
   let controller: StickyWindowController
   @Environment(AppModel.self) private var model
@@ -15,14 +14,13 @@ struct StickyView: View {
     VStack(spacing: 0) {
       StickyTitleBar(controller: controller, note: note, color: color)
       if !controller.layout.isCollapsed {
-        ScrollView {
-          Text(note.map(previewText(of:)) ?? "This note is gone.")
-            .frame(maxWidth: .infinity, alignment: .topLeading)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 6)
-            .textSelection(.enabled)
+        if let note {
+          NoteTextView(controller: controller, note: note, color: color)
+        } else {
+          Text("This note is gone.")
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .padding(8)
         }
-        .scrollIndicators(.never)
       }
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -142,20 +140,3 @@ private struct BoxButton: View {
   }
 }
 
-/// A note's body as plain text, good enough to preview.  Phase 4 replaces
-/// this with real HTML handling.
-func previewText(of note: Note) -> String {
-  guard note.isHTML else { return note.body }
-  var text = note.body
-  for (pattern, replacement) in [
-    (#"<br\s*/?>"#, "\n"),
-    (#"</(div|p|li)>"#, "\n"),
-    (#"<[^>]*>"#, ""),
-  ] {
-    text = text.replacingOccurrences(of: pattern, with: replacement, options: [.regularExpression, .caseInsensitive])
-  }
-  for (entity, character) in [("&nbsp;", " "), ("&lt;", "<"), ("&gt;", ">"), ("&quot;", "\""), ("&amp;", "&")] {
-    text = text.replacingOccurrences(of: entity, with: character)
-  }
-  return text.trimmingCharacters(in: .whitespacesAndNewlines)
-}

@@ -181,6 +181,19 @@ public final class AppModel {
     Task { try? await account.account.setTitle(title, of: note) }
   }
 
+  /// Replaces a sticky's note's body with HTML.
+  func setBody(_ html: String, of ref: StickyRef) async {
+    guard let account = account(named: ref.account), let note = account.note(ref.key) else { return }
+    try? await account.account.setBody(html: html, of: note)
+  }
+
+  /// Saves every sticky's unsaved edits.
+  func flushEdits() async {
+    for controller in stickyWindows.values {
+      await controller.editor?.flush()
+    }
+  }
+
   /// Retitles a sticky's note, as shown without its color emoji, keeping
   /// its color.
   public func rename(_ ref: StickyRef, showing shown: String) {

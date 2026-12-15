@@ -128,6 +128,11 @@ extension RichText {
   public struct Import: Hashable, Sendable {
     public var text: RichText
     public var unsupported: Set<String>
+
+    public init(text: RichText, unsupported: Set<String>) {
+      self.text = text
+      self.unsupported = unsupported
+    }
   }
 
   /// Reads HTML, either a whole document or a fragment.

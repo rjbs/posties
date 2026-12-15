@@ -41,6 +41,10 @@ let package = Package(
       dependencies: ["PostiesKit"]
     ),
     .testTarget(
+      name: "PostiesUITests",
+      dependencies: ["PostiesUI", "PostiesKit"]
+    ),
+    .testTarget(
       name: "PostiesKitTests",
       dependencies: [
         "PostiesKit",

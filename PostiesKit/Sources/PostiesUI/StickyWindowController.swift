@@ -27,6 +27,9 @@ final class StickyWindowController: NSObject, NSWindowDelegate {
   private(set) var layout: StickyLayout
   @ObservationIgnored let window: StickyWindow
   @ObservationIgnored private weak var model: AppModel?
+  /// The editor in the window, whose unsaved edits must be saved before
+  /// the window goes.
+  @ObservationIgnored weak var editor: NoteEditor?
   @ObservationIgnored private var pendingSave: Task<Void, Never>?
 
   init(ref: StickyRef, layout: StickyLayout, model: AppModel, cascadeIndex: Int) {
@@ -97,6 +100,8 @@ final class StickyWindowController: NSObject, NSWindowDelegate {
 
   func windowWillClose(_ notification: Notification) {
     pendingSave?.cancel()
+    let editor = editor
+    Task { await editor?.flush() }
     model?.stickyDidClose(ref)
   }
 

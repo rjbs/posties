@@ -59,6 +59,9 @@ final class NoteEditor: NSObject, NSTextViewDelegate, NSTextStorageDelegate {
   /// What the note has that Posties cannot keep.
   private var unsupported: Set<String> = []
   private var acceptedLoss = false
+  /// Whether the change being made is a space typed at the cursor, which
+  /// may finish a list marker; see `ListToggle.startList`.
+  private var typedSpace = false
   private var isAsking = false
   private var isDirty = false
   private var pendingSave: Task<Void, Never>?
@@ -106,7 +109,7 @@ final class NoteEditor: NSObject, NSTextViewDelegate, NSTextStorageDelegate {
     self.look = look
     textView.insertionPointColor = look.color
     textView.linkTextAttributes = [.foregroundColor: look.color, .underlineStyle: NSUnderlineStyle.single.rawValue, .cursor: NSCursor.pointingHand]
-    textView.typingAttributes = look.attributes(for: TextLook.style(of: textView.typingAttributes))
+    textView.typingAttributes = look.restyled(textView.typingAttributes)
     if let storage = textView.textStorage, storage.length > 0 {
       normalize(storage, in: NSRange(location: 0, length: storage.length))
     }
@@ -143,6 +146,8 @@ final class NoteEditor: NSObject, NSTextViewDelegate, NSTextStorageDelegate {
   // MARK: - NSTextViewDelegate
 
   func textView(_ textView: NSTextView, shouldChangeTextIn range: NSRange, replacementString: String?) -> Bool {
+    typedSpace = replacementString == " " && range.length == 0 && !(textView.undoManager?.isUndoing ?? false)
+      && !(textView.undoManager?.isRedoing ?? false)
     guard !unsupported.isEmpty, !acceptedLoss else { return true }
     askToDropFormatting(in: textView)
     return false
@@ -151,6 +156,10 @@ final class NoteEditor: NSObject, NSTextViewDelegate, NSTextStorageDelegate {
   func textDidChange(_ notification: Notification) {
     isDirty = true
     scheduleSave()
+    if typedSpace, let textView {
+      typedSpace = false
+      ListToggle.startList(fromMarkerAt: textView.selectedRange().location, in: textView)
+    }
   }
 
   func textDidEndEditing(_ notification: Notification) {
@@ -207,7 +216,7 @@ final class NoteEditor: NSObject, NSTextViewDelegate, NSTextStorageDelegate {
   private func normalize(_ storage: NSTextStorage, in range: NSRange) {
     guard let look else { return }
     storage.enumerateAttributes(in: range) { attributes, range, _ in
-      storage.setAttributes(look.attributes(for: TextLook.style(of: attributes)), range: range)
+      storage.setAttributes(look.restyled(attributes), range: range)
     }
   }
 }

@@ -28,10 +28,10 @@ from a Fastmail account, synced over JMAP with Jinx (`../jinx`).
   different sets of stickies in different places.  Text is in the system
   font, SF, or its monospaced face, SF Mono; the size is one local
   setting for the whole app.
-- **Formatting is a subset of HTML:** bold, italic, underline and links.  Lists
-  would be nice, and come later if the editor can support them; Stickies
-  has none.  A note whose body holds markup outside the subset warns on
-  the first edit that saving will lose it.
+- **Formatting is a subset of HTML:** bold, italic, underline, links, and
+  bulleted and numbered lists, nested as deep as wanted.  A note whose
+  body holds markup outside the subset warns on the first edit that
+  saving will lose it.
 - **Conflicts are last-write-wins** on the whole body.  CRDTs await some
   future API.
 - **Several accounts**, each with its own Jinx engine and its own
@@ -87,12 +87,13 @@ restored per note.
 ### 4. Text
 
 HTML subset to `AttributedString` and back: bold, italic, underline,
-links.  The
-unsupported-markup warning.  The editor is an `NSTextView`, not SwiftUI's
-`TextEditor`: the window is AppKit anyway, and `NSTextView` gives the
-Format menu, undo, link detection and a hook before every change.  It
-also supports lists natively (`NSTextList`), so lists are now only a
-matter of reading and writing `<ul>`, `<ol>` and `<li>`.
+links and lists.  The unsupported-markup warning.  The editor is an
+`NSTextView`, not SwiftUI's `TextEditor`: the window is AppKit anyway,
+and `NSTextView` gives the Format menu, undo, link detection and a hook
+before every change.  It also supports lists natively (`NSTextList`):
+it draws them, and Return, Tab and Shift-Tab edit them.  Posties reads
+and writes `<ul>`, `<ol>` and `<li>`, and adds Format menu commands and
+Notes-style typed markers (`- `, `* `, `1. `) to start a list.
 
 ### 5. Polish
 

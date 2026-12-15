@@ -1,13 +1,39 @@
 import Foundation
 
 /// A note's body as Posties understands it: paragraphs of runs of text,
-/// each run bold, italic, underlined, a link, or any mix.  It is what
-/// Posties reads out of a note's HTML and writes back into it.
+/// each run bold, italic, underlined, a link, or any mix, and each
+/// paragraph perhaps an item in a list.  It is what Posties reads out of a
+/// note's HTML and writes back into it.
 public struct RichText: Hashable, Sendable {
-  public var paragraphs: [[Run]]
+  public var paragraphs: [Paragraph]
 
-  public init(paragraphs: [[Run]] = []) {
-    self.paragraphs = paragraphs.map(Self.normalized)
+  public init(paragraphs: [Paragraph] = []) {
+    self.paragraphs = paragraphs.map { Paragraph(Self.normalized($0.runs), lists: $0.lists) }
+  }
+
+  /// One paragraph: its runs, and the lists it is an item of.
+  ///
+  /// Lists are outermost first, so an item nested in a bulleted list's
+  /// numbered list has `[.bulleted, .numbered]`, and a paragraph in no
+  /// list has none.  Consecutive paragraphs whose lists are the same are
+  /// items of the same lists.
+  public struct Paragraph: Hashable, Sendable, ExpressibleByArrayLiteral {
+    public var runs: [Run]
+    public var lists: [ListKind]
+
+    public init(_ runs: [Run], lists: [ListKind] = []) {
+      self.runs = runs
+      self.lists = lists
+    }
+
+    public init(arrayLiteral runs: Run...) {
+      self.init(runs)
+    }
+  }
+
+  public enum ListKind: Hashable, Sendable {
+    case bulleted
+    case numbered
   }
 
   public struct Run: Hashable, Sendable {
@@ -53,12 +79,12 @@ public struct RichText: Hashable, Sendable {
   public init(plainText: String) {
     var lines = plainText.components(separatedBy: "\n")
     if lines.last == "" { lines.removeLast() }
-    self.init(paragraphs: lines.map { [Run($0)] })
+    self.init(paragraphs: lines.map { Paragraph([Run($0)]) })
   }
 
   /// The text without styles, paragraphs joined by newlines.
   public var plainText: String {
-    paragraphs.map { $0.map(\.text).joined() }.joined(separator: "\n")
+    paragraphs.map { $0.runs.map(\.text).joined() }.joined(separator: "\n")
   }
 }
 
@@ -69,32 +95,73 @@ extension RichText {
   /// per paragraph, `<div><br></div>` for an empty one, and `<a>`, `<b>`,
   /// `<i>` and `<u>` nested in that order around each run.
   ///
+  /// A list item is an `<li>` in a `<ul>` or `<ol>`, with `<br>` for an
+  /// empty one.  A nested list goes inside the item before it, as HTML
+  /// would have it, or straight inside its parent list when it is the
+  /// first thing there.
+  ///
   /// Spaces that HTML would collapse (at either end of a paragraph, or
   /// after another space) are written as `&nbsp;`, so that the text reads
   /// back exactly as written.
   public var html: String {
-    paragraphs.map { runs in
-      guard !runs.isEmpty else { return "<div><br></div>" }
-      let count = runs.map(\.text.count).reduce(0, +)
-      var position = 0
-      var previous: Character?
-      var body = ""
-      for run in runs {
-        var escaped = ""
-        for character in run.text {
-          let isLast = position == count - 1
-          if character == " ", previous == nil || previous == " " || isLast {
-            escaped += "&nbsp;"
-          } else {
-            escaped += Self.escape(character)
-          }
-          previous = character
-          position += 1
-        }
-        body += Self.wrap(escaped, in: run.style)
+    var html = ""
+    // The lists open, outermost first, each with whether an item is open
+    // in it.
+    var open: [(kind: ListKind, inItem: Bool)] = []
+
+    func close(downTo depth: Int) {
+      while open.count > depth {
+        let list = open.removeLast()
+        if list.inItem { html += "</li>" }
+        html += list.kind == .numbered ? "</ol>" : "</ul>"
       }
-      return "<div>\(body)</div>"
-    }.joined()
+    }
+
+    for paragraph in paragraphs {
+      let lists = paragraph.lists
+      let shared = zip(open, lists).prefix { $0.kind == $1 }.count
+      close(downTo: shared)
+      if !lists.isEmpty, shared == lists.count {
+        if open[shared - 1].inItem { html += "</li>" }
+      } else {
+        for kind in lists[shared...] {
+          html += kind == .numbered ? "<ol>" : "<ul>"
+          open.append((kind, false))
+        }
+      }
+
+      let body = Self.html(of: paragraph.runs)
+      if lists.isEmpty {
+        html += "<div>\(body.isEmpty ? "<br>" : body)</div>"
+      } else {
+        html += "<li>\(body.isEmpty ? "<br>" : body)"
+        open[open.count - 1].inItem = true
+      }
+    }
+    close(downTo: 0)
+    return html
+  }
+
+  private static func html(of runs: [Run]) -> String {
+    let count = runs.map(\.text.count).reduce(0, +)
+    var position = 0
+    var previous: Character?
+    var body = ""
+    for run in runs {
+      var escaped = ""
+      for character in run.text {
+        let isLast = position == count - 1
+        if character == " ", previous == nil || previous == " " || isLast {
+          escaped += "&nbsp;"
+        } else {
+          escaped += escape(character)
+        }
+        previous = character
+        position += 1
+      }
+      body += wrap(escaped, in: run.style)
+    }
+    return body
   }
 
   private static func wrap(_ html: String, in style: Style) -> String {
@@ -139,8 +206,9 @@ extension RichText {
   ///
   /// This is not a general HTML parser; it reads what note editors write.
   /// Block elements break paragraphs, `<br>` breaks a line, and the four
-  /// inline styles are kept.  The text of anything else is kept, but the
-  /// element is named in `unsupported`, as is any `style` attribute.
+  /// inline styles and lists are kept.  The text of anything else is
+  /// kept, but the element is named in `unsupported`, as is any `style`
+  /// attribute.
   public static func parse(html: String) -> Import {
     var reader = HTMLReader()
     reader.read(html)
@@ -149,10 +217,12 @@ extension RichText {
 }
 
 private struct HTMLReader {
-  var paragraphs: [[RichText.Run]] = []
+  var paragraphs: [RichText.Paragraph] = []
   var unsupported: Set<String> = []
 
   private var line: [RichText.Run] = []
+  /// The lists open, outermost first.
+  private var lists: [RichText.ListKind] = []
   /// Open inline elements, innermost last, each with the style inside it.
   private var styles: [(name: String, style: RichText.Style)] = []
   /// How deep inside an element whose text is not content (a `<head>`, a
@@ -169,6 +239,7 @@ private struct HTMLReader {
   ]
   private static let known: Set<String> = [
     "html", "head", "body", "title", "meta", "div", "p", "br", "span", "b", "strong", "i", "em", "u", "a",
+    "ul", "ol", "li",
   ]
   private static let skipped: Set<String> = ["head", "title", "style", "script"]
   private static let void: Set<String> = ["br", "meta", "img", "hr", "input", "link"]
@@ -210,6 +281,13 @@ private struct HTMLReader {
     } else if Self.blocks.contains(name) {
       if !line.isEmpty { breakLine() }
       pendingSpace = nil
+      if name == "ul" || name == "ol", !tag.isSelfClosing {
+        if tag.isClosing {
+          _ = lists.popLast()
+        } else {
+          lists.append(name == "ol" ? .numbered : .bulleted)
+        }
+      }
     } else if tag.isClosing {
       if let index = styles.lastIndex(where: { $0.name == name }) {
         styles.removeSubrange(index...)
@@ -252,7 +330,7 @@ private struct HTMLReader {
   }
 
   private mutating func breakLine() {
-    paragraphs.append(line)
+    paragraphs.append(RichText.Paragraph(line, lists: lists))
     line = []
     pendingSpace = nil
   }

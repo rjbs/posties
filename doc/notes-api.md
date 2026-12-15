@@ -105,6 +105,8 @@ a complete document with a `<div>` per line, `<div><br></div>` for a
 blank line, `<b>`, `<i>`, `<u>` and `<a href>`.  The editor puts `&nbsp;`
 on both sides of each formatted run, where a plain space was typed.  It
 has no list markup; whether the editor can make lists is untested.
+Posties writes lists as `<ul>` or `<ol>` with an `<li>` per item, a
+nested list inside the item before it, and `<br>` for an empty item.
 
 ## Not yet probed
 

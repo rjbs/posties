@@ -33,10 +33,11 @@ struct NotesView: View {
     }
     .frame(minWidth: 320, minHeight: 300)
     .toolbar {
-      Button("Open as Sticky", systemImage: "note.text.badge.plus") {
-        selection.forEach(open)
+      Button("New Note", systemImage: "square.and.pencil") {
+        model.newSticky(in: tab)
       }
-      .disabled(selection.isEmpty)
+      .help("Make a new note in this account, as a sticky")
+      .disabled(model.account(named: tab) == nil)
     }
     .onChange(of: tab) { selection = [] }
     .task { await model.load() }

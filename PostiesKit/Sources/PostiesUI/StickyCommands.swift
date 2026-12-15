@@ -1,9 +1,9 @@
 import PostiesKit
 import SwiftUI
 
-/// The Sticky menu: what a sticky's title bar menu does, for the sticky in
-/// front, with shortcuts.  Float on Top and Translucent have the
-/// shortcuts Stickies gives them.
+/// The Color and Sticky menus: what a sticky's title bar menu does, for
+/// the sticky in front, with shortcuts.  Color is a menu of its own, and
+/// Float on Top and Translucent have their shortcuts, as in Stickies.
 struct StickyCommands: Commands {
   let model: AppModel
 
@@ -13,24 +13,17 @@ struct StickyCommands: Commands {
     let note = ref.flatMap(model.note(for:))
     let canEdit = note.map { !$0.isReadOnly } ?? false
 
-    CommandMenu("Sticky") {
-      Menu("Color") {
-        ForEach(Array(StickyColor.allCases.enumerated()), id: \.element) { index, color in
-          Toggle(
-            "\(color.emoji.map(String.init) ?? "◻️") \(color.rawValue.capitalized)",
-            isOn: Binding(
-              get: { note.map { StickyColor.parse(title: $0.title).color } == color },
-              set: { _ in if let ref { model.setColor(color, of: ref) } }
-            )
-          )
-          // Grey, the color of no emoji, is 0; the rest are 1 to 9.
-          .keyboardShortcut(KeyEquivalent(Character(String(index))), modifiers: .command)
-          .disabled(!canEdit)
-        }
+    CommandMenu("Color") {
+      ColorMenuItems(
+        current: note.map { StickyColor.parse(title: $0.title).color },
+        withShortcuts: true
+      ) { color in
+        if let ref { model.setColor(color, of: ref) }
       }
       .disabled(!canEdit)
+    }
 
-      Divider()
+    CommandMenu("Sticky") {
       Toggle("Float on Top", isOn: Binding(
         get: { sticky?.layout.isFloating ?? false },
         set: { _ in sticky?.toggleFloating() }

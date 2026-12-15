@@ -115,17 +115,8 @@ struct StickyTitleBar: View {
   @ViewBuilder
   private func menu(shown: String) -> some View {
     let canEdit = note.map { !$0.isReadOnly } ?? false
-    Picker("Color", selection: Binding(
-      get: { color },
-      set: { model.setColor($0, of: ref) }
-    )) {
-      ForEach(StickyColor.allCases, id: \.self) { color in
-        Text("\(color.emoji.map(String.init) ?? "◻️") \(color.rawValue.capitalized)")
-          .tag(color)
-      }
-    }
-    .pickerStyle(.inline)
-    .disabled(!canEdit)
+    ColorMenuItems(current: color) { model.setColor($0, of: ref) }
+      .disabled(!canEdit)
 
     Divider()
     Button("Rename…") {

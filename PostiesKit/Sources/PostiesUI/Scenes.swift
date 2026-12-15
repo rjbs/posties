@@ -45,7 +45,7 @@ public struct PostiesScenes: Scene {
     .commands {
       // Stickies are opened from notes, so there is no File > New.
       CommandGroup(replacing: .newItem) {}
-      TextFormattingCommands()
+      FormatCommands()
     }
 
     Settings {

@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import JinxStore
 import Observation
@@ -43,6 +44,25 @@ public final class AppModel {
   @ObservationIgnored private var opening: Set<StickyRef> = []
   @ObservationIgnored private let registry = AccountRegistry()
   @ObservationIgnored private var loading: Task<Void, Never>?
+
+  // MARK: - Appearance
+  //
+  // The size of every sticky's text.  It is this Mac's preference, kept
+  // in user defaults; nothing about it syncs.  The typeface is the system
+  // font, or its monospaced face for a sticky switched to that.
+
+  public var fontSize: Double = UserDefaults.standard.object(forKey: "fontSize") as? Double ?? 13 {
+    didSet { UserDefaults.standard.set(fontSize, forKey: "fontSize") }
+  }
+
+  /// The font stickies are drawn in, proportional or monospaced, at a
+  /// size kept between 8 and 72 points.
+  func textFont(monospaced: Bool) -> NSFont {
+    let size = CGFloat(min(max(fontSize, 8), 72))
+    return monospaced
+      ? .monospacedSystemFont(ofSize: size, weight: .regular)
+      : .systemFont(ofSize: size)
+  }
 
   public init() {}
 

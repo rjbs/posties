@@ -15,7 +15,14 @@ struct StickyView: View {
       StickyTitleBar(controller: controller, note: note, color: color)
       if !controller.layout.isCollapsed {
         if let note {
-          NoteTextView(controller: controller, note: note, color: color)
+          NoteTextView(
+            controller: controller,
+            note: note,
+            look: TextLook(
+              font: model.textFont(monospaced: controller.layout.isMonospaced),
+              color: NSColor(color.text)
+            )
+          )
         } else {
           Text("This note is gone.")
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -106,6 +113,14 @@ struct StickyTitleBar: View {
     Toggle("Float on Top", isOn: Binding(
       get: { controller.layout.isFloating },
       set: { _ in controller.toggleFloating() }
+    ))
+    Toggle("Translucent", isOn: Binding(
+      get: { controller.layout.isTranslucent },
+      set: { _ in controller.toggleTranslucent() }
+    ))
+    Toggle("Monospaced", isOn: Binding(
+      get: { controller.layout.isMonospaced },
+      set: { _ in controller.toggleMonospaced() }
     ))
     Button(controller.layout.isCollapsed ? "Expand" : "Collapse") {
       controller.toggleCollapsed()

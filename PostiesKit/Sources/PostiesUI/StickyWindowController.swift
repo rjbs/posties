@@ -22,6 +22,8 @@ final class StickyWindow: NSWindow {
 final class StickyWindowController: NSObject, NSWindowDelegate {
   static let titleBarHeight: CGFloat = 20
   static let defaultSize = CGSize(width: 240, height: 200)
+  /// How opaque a translucent sticky is.
+  static let translucentAlpha: CGFloat = 0.7
 
   let ref: StickyRef
   private(set) var layout: StickyLayout
@@ -51,6 +53,7 @@ final class StickyWindowController: NSObject, NSWindowDelegate {
     window.hasShadow = true
     window.minSize = CGSize(width: 120, height: Self.titleBarHeight)
     window.level = layout.isFloating ? .floating : .normal
+    window.alphaValue = layout.isTranslucent ? Self.translucentAlpha : 1
     window.delegate = self
     let host = NSHostingView(rootView: StickyView(controller: self).environment(model))
     // The window's frame is the database's, not whatever SwiftUI would
@@ -67,7 +70,7 @@ final class StickyWindowController: NSObject, NSWindowDelegate {
     window.close()
   }
 
-  // MARK: - Collapsing and floating
+  // MARK: - Collapsing, floating and translucency
 
   func toggleCollapsed() {
     guard let expanded = layout.frame else { return }
@@ -85,6 +88,17 @@ final class StickyWindowController: NSObject, NSWindowDelegate {
   func toggleFloating() {
     layout.isFloating.toggle()
     window.level = layout.isFloating ? .floating : .normal
+    save()
+  }
+
+  func toggleTranslucent() {
+    layout.isTranslucent.toggle()
+    window.alphaValue = layout.isTranslucent ? Self.translucentAlpha : 1
+    save()
+  }
+
+  func toggleMonospaced() {
+    layout.isMonospaced.toggle()
     save()
   }
 

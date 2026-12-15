@@ -49,8 +49,15 @@ public struct PostiesScenes: Scene {
     }
 
     Settings {
-      AccountsSettings()
-        .environment(model)
+      TabView {
+        Tab("Accounts", systemImage: "person.crop.circle") {
+          AccountsSettings()
+        }
+        Tab("Appearance", systemImage: "textformat") {
+          AppearanceSettings()
+        }
+      }
+      .environment(model)
     }
   }
 }

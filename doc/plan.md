@@ -24,8 +24,10 @@ from a Fastmail account, synced over JMAP with Jinx (`../jinx`).
   To be refined later.
 - **Everything else is local-only state**, keyed by account and note id:
   which notes are open as stickies, frame, floating, translucency,
-  collapsed, typeface and size.  Two clients may show different sets of
-  stickies in different places.
+  collapsed, and whether the text is monospaced.  Two clients may show
+  different sets of stickies in different places.  Text is in the system
+  font, SF, or its monospaced face, SF Mono; the size is one local
+  setting for the whole app.
 - **Formatting is a subset of HTML:** bold, italic, underline and links.  Lists
   would be nice, and come later if the editor can support them; Stickies
   has none.  A note whose body holds markup outside the subset warns on

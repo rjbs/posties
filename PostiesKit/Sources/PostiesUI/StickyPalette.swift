@@ -58,10 +58,12 @@ extension StickyColor {
   var name: String { rawValue.capitalized }
 
   /// A swatch of the color for menus: the body, edged with the border.
+  /// It is as tall as a menu's capitals, so that, standing on the
+  /// baseline in an item's title, it is centered on the name beside it.
   var swatch: NSImage {
     let body = NSColor(body)
     let border = NSColor(border)
-    let image = NSImage(size: NSSize(width: 26, height: 13), flipped: false) { rect in
+    let image = NSImage(size: NSSize(width: 24, height: 10), flipped: false) { rect in
       body.setFill()
       rect.fill()
       border.setStroke()

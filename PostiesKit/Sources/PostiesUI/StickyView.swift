@@ -1,22 +1,38 @@
 import PostiesKit
 import SwiftUI
 
-/// What is inside a sticky's window: a title bar and the note's body, in
-/// the note's color.
+/// What is inside a sticky's window: its note, or, for a new sticky not
+/// yet named, a draft.
 struct StickyView: View {
   let controller: StickyWindowController
+
+  var body: some View {
+    if let ref = controller.ref {
+      NoteStickyView(controller: controller, ref: ref)
+    } else {
+      DraftStickyView(controller: controller)
+    }
+  }
+}
+
+/// A sticky showing its note: a title bar and the note's body, in the
+/// note's color.
+struct NoteStickyView: View {
+  let controller: StickyWindowController
+  let ref: StickyRef
   @Environment(AppModel.self) private var model
 
   var body: some View {
-    let note = model.note(for: controller.ref)
+    let note = model.note(for: ref)
     let color = note.map { StickyColor.parse(title: $0.title).color } ?? .grey
 
     VStack(spacing: 0) {
-      StickyTitleBar(controller: controller, note: note, color: color)
+      StickyTitleBar(controller: controller, ref: ref, note: note, color: color)
       if !controller.layout.isCollapsed {
         if let note {
           NoteTextView(
             controller: controller,
+            ref: ref,
             note: note,
             look: TextLook(
               font: model.textFont(monospaced: controller.layout.isMonospaced),
@@ -44,6 +60,7 @@ struct StickyView: View {
 /// collapses the sticky, and its context menu has everything else.
 struct StickyTitleBar: View {
   let controller: StickyWindowController
+  let ref: StickyRef
   let note: Note?
   let color: StickyColor
   @Environment(AppModel.self) private var model
@@ -94,7 +111,7 @@ struct StickyTitleBar: View {
     let canEdit = note.map { !$0.isReadOnly } ?? false
     Picker("Color", selection: Binding(
       get: { color },
-      set: { model.setColor($0, of: controller.ref) }
+      set: { model.setColor($0, of: ref) }
     )) {
       ForEach(StickyColor.allCases, id: \.self) { color in
         Text("\(color.emoji.map(String.init) ?? "◻️") \(color.rawValue.capitalized)")
@@ -125,11 +142,11 @@ struct StickyTitleBar: View {
     Button(controller.layout.isCollapsed ? "Expand" : "Collapse") {
       controller.toggleCollapsed()
     }
-    let others = model.accounts.filter { $0.name != controller.ref.account }
+    let others = model.accounts.filter { $0.name != ref.account }
     if !others.isEmpty {
       Menu("Move to Account") {
         ForEach(others) { account in
-          Button(account.name) { model.move(controller.ref, to: account.name) }
+          Button(account.name) { model.move(ref, to: account.name) }
         }
       }
       .disabled(!canEdit)
@@ -141,7 +158,59 @@ struct StickyTitleBar: View {
   private func commitRename() {
     guard let draft else { return }
     self.draft = nil
-    model.rename(controller.ref, showing: draft)
+    model.rename(ref, showing: draft)
+  }
+}
+
+/// A new sticky not yet named.  It is only a window: its note is made when
+/// a title is entered and Return pressed, and closing it first, or
+/// pressing Escape, leaves nothing behind.  Its dashed border and
+/// waiting title field show that it is not yet a note.
+struct DraftStickyView: View {
+  let controller: StickyWindowController
+  @Environment(AppModel.self) private var model
+  @State private var title = ""
+  @FocusState private var isFocused: Bool
+
+  private let color = StickyColor.grey
+
+  var body: some View {
+    VStack(spacing: 0) {
+      HStack(spacing: 6) {
+        BoxButton(systemImage: "xmark", help: "Discard") { controller.close() }
+        TextField("Title", text: $title)
+          .textFieldStyle(.plain)
+          .multilineTextAlignment(.center)
+          .focused($isFocused)
+          .onSubmit(commit)
+          .onExitCommand { controller.close() }
+        Color.clear.frame(width: 11, height: 11)
+      }
+      .font(.system(size: 11, weight: .medium))
+      .padding(.horizontal, 5)
+      .frame(height: StickyWindowController.titleBarHeight)
+      .frame(maxWidth: .infinity)
+      .background(color.bar)
+      .contentShape(Rectangle())
+      .gesture(WindowDragGesture())
+      .allowsWindowActivationEvents(true)
+
+      Text("Name this sticky, then press Return.")
+        .foregroundStyle(.secondary)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .padding(8)
+    }
+    .foregroundStyle(color.text)
+    .background(color.body)
+    .overlay(Rectangle().strokeBorder(color.border, style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
+    .environment(\.colorScheme, .light)
+    .task { isFocused = true }
+  }
+
+  private func commit() {
+    let title = title.trimmingCharacters(in: .whitespaces)
+    guard !title.isEmpty else { return }
+    model.commitDraft(controller, title: title)
   }
 }
 

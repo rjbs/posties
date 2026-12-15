@@ -45,6 +45,10 @@ public final class AppModel {
   /// taken as the user closing them.
   @ObservationIgnored public var isTerminating = false
   @ObservationIgnored private var stickyWindows: [StickyRef: StickyWindowController] = [:]
+  /// New stickies not yet named, which have no note and so no ref.
+  @ObservationIgnored private var drafts: [StickyWindowController] = []
+  /// Drafts whose notes are being made.
+  @ObservationIgnored private var committing: Set<ObjectIdentifier> = []
   /// Stickies being opened, whose layout is still being read.
   @ObservationIgnored private var opening: Set<StickyRef> = []
   @ObservationIgnored private let registry = AccountRegistry()
@@ -192,18 +196,40 @@ public final class AppModel {
     defaultAccountName.flatMap(account(named:)) ?? accounts.first
   }
 
-  /// Makes an empty note in the default account and opens it as a sticky,
-  /// ready to type in.
+  /// Opens a draft sticky, waiting for a title.  No note is made until it
+  /// has one; see `commitDraft`.
   public func newSticky() {
+    guard defaultAccount != nil else {
+      report(AppModelError.noAccounts)
+      return
+    }
+    let controller = StickyWindowController(
+      ref: nil, layout: StickyLayout(), model: self,
+      cascadeIndex: stickyWindows.count + drafts.count
+    )
+    drafts.append(controller)
+    controller.show()
+  }
+
+  /// Makes a draft sticky's note, in the default account, with the title
+  /// it was given, and makes the draft an ordinary sticky.
+  func commitDraft(_ controller: StickyWindowController, title: String) {
+    let id = ObjectIdentifier(controller)
+    guard controller.isDraft, controller.window.isVisible, !committing.contains(id) else { return }
+    committing.insert(id)
     Task {
+      defer { committing.remove(id) }
       do {
         guard let account = defaultAccount else { throw AppModelError.noAccounts }
-        let key = try await account.account.create(title: "", html: "")
-        // The note is read in before its window opens, so that the window
-        // is not closed at once as showing a note that doesn't exist.
+        let key = try await account.account.create(title: title, html: "")
+        // The note is read in before the window shows it, so that the
+        // window is not closed at once as showing a note that is gone.
         await account.reload()
         try await account.account.stickies.setOpen(key, true)
-        await showSticky(StickyRef(account: account.name, key: key), focusingBody: true)
+        let ref = StickyRef(account: account.name, key: key)
+        drafts.removeAll { $0 === controller }
+        stickyWindows[ref] = controller
+        controller.becomeSticky(ref)
       } catch {
         report(error)
       }
@@ -254,9 +280,14 @@ public final class AppModel {
     alert.runModal()
   }
 
-  /// Called as a sticky's window closes.  Unless the app is quitting, or
-  /// the note is gone, the sticky is remembered as closed.
-  func stickyDidClose(_ ref: StickyRef) {
+  /// Called as a sticky's window closes.  A draft is simply forgotten.
+  /// Otherwise, unless the app is quitting, or the note is gone, the sticky
+  /// is remembered as closed.
+  func stickyDidClose(_ controller: StickyWindowController) {
+    guard let ref = controller.ref else {
+      drafts.removeAll { $0 === controller }
+      return
+    }
     stickyWindows[ref] = nil
     guard !isTerminating, let account = account(named: ref.account), account.note(ref.key) != nil else { return }
     Task { try? await account.account.stickies.setOpen(ref.key, false) }

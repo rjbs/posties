@@ -45,8 +45,9 @@ from a Fastmail account, synced over JMAP with Jinx (`../jinx`).
 
 ### 0. Probe
 
-A command-line tool, using JinxWire, that reads a test account's token
-from an environment variable and answers:
+`bin/jmap`, a Perl tool that sends raw JMAP calls with a test
+account's token from `POSTIES_TEST_TOKEN`, answering the questions
+below.  Findings are in [notes-api.md](notes-api.md).
 
 - the Notes capability URN and its session properties;
 - `Note/get`: the full property list, and how title and body relate

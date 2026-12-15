@@ -41,7 +41,7 @@ through the API is stored as sent, plus a trailing newline.
   moves.
 - **`Note/query`** fails with `serverFail`, with or without `filter` and
   `sort`.  Posties does not need it.
-- **`Note/set`** works for create, update and (presumably) destroy, but:
+- **`Note/set`** works for create, update and destroy, but:
   - a create without `lastSaved` fails with `invalidProperties`;
   - an update that sets `body` without `isHTML`, or the reverse, fails
     with `invalidArguments`: "When setting body or isHTML, must always
@@ -109,5 +109,3 @@ has no list markup; whether the editor can make lists is untested.
 ## Not yet probed
 
 - What Apple Notes writes.
-- Destroy.  The probe note `6D50FBBC-FD44-4867-B879-3CDB62A620D7`
-  ("🟢 Probe sticky") is still in the test account.

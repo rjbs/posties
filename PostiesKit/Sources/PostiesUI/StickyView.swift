@@ -107,6 +107,10 @@ struct StickyTitleBar: View {
       get: { controller.layout.isFloating },
       set: { _ in controller.toggleFloating() }
     ))
+    Toggle("Translucent", isOn: Binding(
+      get: { controller.layout.isTranslucent },
+      set: { _ in controller.toggleTranslucent() }
+    ))
     Button(controller.layout.isCollapsed ? "Expand" : "Collapse") {
       controller.toggleCollapsed()
     }

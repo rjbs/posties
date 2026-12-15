@@ -93,7 +93,8 @@ private func checkLayout(
 private let placed = StickyLayout(
   frame: CGRect(x: 100, y: 200.5, width: 240, height: 180),
   isFloating: true,
-  isCollapsed: true
+  isCollapsed: true,
+  isTranslucent: true
 )
 
 @Test func aNoteNeverShownHasTheDefaultLayout() async throws {

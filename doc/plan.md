@@ -98,6 +98,10 @@ matter of reading and writing `<ul>`, `<ol>` and `<li>`.
 
 Typeface and size, translucency, live updates from push.
 
-## Open questions
+## Several accounts
 
-- Where new stickies are created when there are several accounts.
+New stickies (File > New Sticky) go to a default account, chosen in
+Settings; any sticky can be moved to another account from its menu.  The
+accounts may belong to different Fastmail customers, so a move is a copy
+and a destroy, and the original is destroyed only once the server has
+the copy.

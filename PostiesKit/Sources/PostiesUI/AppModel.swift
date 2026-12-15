@@ -223,9 +223,10 @@ public final class AppModel {
     defaultAccountName.flatMap(account(named:)) ?? accounts.first
   }
 
-  /// Opens a draft sticky, waiting for a title.  No note is made until it
-  /// has one; see `commitDraft`.
-  public func newSticky() {
+  /// Opens a draft sticky, waiting for a title, for a note in the account
+  /// named or else the default account.  No note is made until it has a
+  /// title; see `commitDraft`.
+  public func newSticky(in accountName: String? = nil) {
     guard defaultAccount != nil else {
       report(AppModelError.noAccounts)
       return
@@ -234,12 +235,14 @@ public final class AppModel {
       ref: nil, layout: StickyLayout(), model: self,
       cascadeIndex: stickyWindows.count + drafts.count
     )
+    controller.draftAccount = accountName
     drafts.append(controller)
     controller.show()
   }
 
-  /// Makes a draft sticky's note, in the default account, with the title
-  /// it was given, and makes the draft an ordinary sticky.
+  /// Makes a draft sticky's note, in the account it was opened for or else
+  /// the default account, with the title it was given, and makes the draft
+  /// an ordinary sticky.
   func commitDraft(_ controller: StickyWindowController, title: String) {
     let id = ObjectIdentifier(controller)
     guard controller.isDraft, controller.window.isVisible, !committing.contains(id) else { return }
@@ -247,7 +250,9 @@ public final class AppModel {
     Task {
       defer { committing.remove(id) }
       do {
-        guard let account = defaultAccount else { throw AppModelError.noAccounts }
+        guard let account = controller.draftAccount.flatMap(account(named:)) ?? defaultAccount else {
+          throw AppModelError.noAccounts
+        }
         let key = try await account.account.create(title: title, html: "")
         // The note is read in before the window shows it, so that the
         // window is not closed at once as showing a note that is gone.

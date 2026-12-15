@@ -37,6 +37,9 @@ final class StickyWindowController: NSObject, NSWindowDelegate {
 
   private(set) var ref: StickyRef?
   var isDraft: Bool { ref == nil }
+  /// The account a draft's note is to be made in, or nil for the default
+  /// account.
+  @ObservationIgnored var draftAccount: String?
   private(set) var layout: StickyLayout
   @ObservationIgnored let window: StickyWindow
   @ObservationIgnored private weak var model: AppModel?

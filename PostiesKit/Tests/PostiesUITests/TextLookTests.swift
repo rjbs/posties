@@ -149,10 +149,9 @@ private func item(_ lists: [RichText.ListKind], _ text: String) -> Paragraph {
   checkRoundTrip([item([.numbered], "a"), Paragraph([], lists: [.numbered]), item([.numbered], "c")], string: "a\n\nc")
 }
 
-@MainActor @Test func aFinalEmptyItemIsInNoList() {
-  let look = TextLook(font: .systemFont(ofSize: 13), color: .black)
-  let attributed = look.attributedString(RichText(paragraphs: [item([.bulleted], "a"), Paragraph([], lists: [.bulleted])]))
-  #expect(RichText(attributed) == RichText(paragraphs: [item([.bulleted], "a"), []]))
+@MainActor @Test func aFinalEmptyItemHasANewlineOfItsOwn() {
+  checkRoundTrip([item([.bulleted], "a"), Paragraph([], lists: [.bulleted])], string: "a\n\n")
+  checkRoundTrip([Paragraph([], lists: [.numbered])], string: "\n")
 }
 
 /// Checks which list objects each paragraph of `paragraphs` is drawn in,
@@ -200,4 +199,112 @@ private func checkListObjects(
   #expect(style?.textLists.map(ObjectIdentifier.init) == [ObjectIdentifier(list)])
   #expect(style?.alignment == .natural)
   #expect(TextLook.style(of: restyled) == Style(bold: true))
+}
+
+/// Shows `paragraphs` in a text view, selects `selected`, toggles `list`,
+/// and checks that the view then holds `expected`.  Paragraphs that
+/// became items of the same list must be in the same NSTextList: their
+/// innermost lists' objects are checked against `sameList`, pairs of
+/// paragraph indexes.
+@MainActor
+private func checkListToggle(
+  _ list: ListToggle,
+  in paragraphs: [Paragraph],
+  selected: NSRange,
+  _ expected: [Paragraph],
+  sameList: [(Int, Int)] = [],
+  sourceLocation: SourceLocation = #_sourceLocation
+) {
+  let look = TextLook(font: .systemFont(ofSize: 13), color: .black)
+  let textView = NSTextView()
+  textView.isRichText = true
+  textView.textStorage?.setAttributedString(look.attributedString(RichText(paragraphs: paragraphs)))
+  textView.setSelectedRange(selected)
+  list.toggle(in: textView)
+  let attributed = textView.attributedString()
+  #expect(RichText(attributed) == RichText(paragraphs: expected), sourceLocation: sourceLocation)
+
+  var starts: [Int] = []
+  (attributed.string as NSString).enumerateSubstrings(
+    in: NSRange(location: 0, length: attributed.length), options: [.byParagraphs, .substringNotRequired]
+  ) { _, range, _, _ in starts.append(range.location) }
+  func innermost(_ index: Int) -> NSTextList? {
+    (attributed.attribute(.paragraphStyle, at: starts[index], effectiveRange: nil) as? NSParagraphStyle)?.textLists.last
+  }
+  for (a, b) in sameList {
+    #expect(innermost(a) != nil && innermost(a) === innermost(b), "paragraphs \(a) and \(b)", sourceLocation: sourceLocation)
+  }
+}
+
+@MainActor @Test func listTogglesMakeItems() {
+  checkListToggle(
+    .bulleted, in: [[Run("a")], [Run("b")], [Run("c")]], selected: NSRange(location: 0, length: 3),
+    [item([.bulleted], "a"), item([.bulleted], "b"), [Run("c")]],
+    sameList: [(0, 1)]
+  )
+  checkListToggle(
+    .numbered, in: [item([.bulleted], "a"), item([.bulleted, .bulleted], "b")], selected: NSRange(location: 2, length: 0),
+    [item([.bulleted], "a"), item([.bulleted, .numbered], "b")]
+  )
+  checkListToggle(
+    .numbered, in: [item([.bulleted], "a"), item([.bulleted], "b")], selected: NSRange(location: 0, length: 3),
+    [item([.numbered], "a"), item([.numbered], "b")],
+    sameList: [(0, 1)]
+  )
+}
+
+@MainActor @Test func listTogglesUnmakeItems() {
+  checkListToggle(
+    .bulleted, in: [item([.bulleted], "a"), item([.bulleted], "b")], selected: NSRange(location: 0, length: 3),
+    [[Run("a")], [Run("b")]]
+  )
+}
+
+@MainActor @Test func aNewItemJoinsTheListAboveIt() {
+  checkListToggle(
+    .numbered, in: [item([.numbered], "a"), item([.numbered], "b"), [Run("c")]], selected: NSRange(location: 4, length: 0),
+    [item([.numbered], "a"), item([.numbered], "b"), item([.numbered], "c")],
+    sameList: [(0, 2)]
+  )
+}
+
+@MainActor @Test func aListToggleOnTheEmptyLastLineGivesItANewline() {
+  checkListToggle(
+    .bulleted, in: [[Run("a")], []], selected: NSRange(location: 2, length: 0),
+    [[Run("a")], Paragraph([], lists: [.bulleted])]
+  )
+  checkListToggle(.bulleted, in: [], selected: NSRange(location: 0, length: 0), [Paragraph([], lists: [.bulleted])])
+}
+
+/// Shows `paragraphs` in a text view with the cursor at `cursor`, as if a
+/// space had just been typed there, and checks that the view then holds
+/// `expected`.
+@MainActor
+private func checkMarker(
+  in paragraphs: [Paragraph],
+  cursor: Int,
+  _ expected: [Paragraph],
+  sourceLocation: SourceLocation = #_sourceLocation
+) {
+  let look = TextLook(font: .systemFont(ofSize: 13), color: .black)
+  let textView = NSTextView()
+  textView.isRichText = true
+  textView.textStorage?.setAttributedString(look.attributedString(RichText(paragraphs: paragraphs)))
+  textView.setSelectedRange(NSRange(location: cursor, length: 0))
+  ListToggle.startList(fromMarkerAt: cursor, in: textView)
+  #expect(RichText(textView.attributedString()) == RichText(paragraphs: expected), sourceLocation: sourceLocation)
+}
+
+@MainActor @Test func typedMarkersStartLists() {
+  checkMarker(in: [[Run("- ")]], cursor: 2, [Paragraph([], lists: [.bulleted])])
+  checkMarker(in: [[Run("* ")]], cursor: 2, [Paragraph([], lists: [.bulleted])])
+  checkMarker(in: [[Run("x")], [Run("1. ")]], cursor: 5, [[Run("x")], Paragraph([], lists: [.numbered])])
+  checkMarker(in: [[Run("- rest")], [Run("y")]], cursor: 2, [item([.bulleted], "rest"), [Run("y")]])
+}
+
+@MainActor @Test func otherTextStartsNoList() {
+  checkMarker(in: [[Run("a- ")]], cursor: 3, [[Run("a- ")]])
+  checkMarker(in: [[Run("2. ")]], cursor: 3, [[Run("2. ")]])
+  checkMarker(in: [[Run("- a ")]], cursor: 4, [[Run("- a ")]])
+  checkMarker(in: [item([.bulleted], "- ")], cursor: 2, [item([.bulleted], "- ")])
 }

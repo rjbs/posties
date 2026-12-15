@@ -77,7 +77,7 @@ struct TextLook: Equatable {
   static func textList(_ kind: RichText.ListKind, depth: Int) -> NSTextList {
     let formats: [NSTextList.MarkerFormat] = switch kind {
     case .bulleted: [.disc, .circle, .square]
-    case .numbered: [.decimal, .lowercaseAlpha, .lowercaseRoman]
+    case .numbered: ["{decimal}.", "{lower-alpha}.", "{lower-roman}."].map { NSTextList.MarkerFormat(rawValue: $0) }
     }
     return NSTextList(markerFormat: formats[depth % formats.count], options: 0)
   }
@@ -107,8 +107,12 @@ struct TextLook: Equatable {
       for run in paragraph.runs {
         result.append(NSAttributedString(string: run.text, attributes: attributes(run.style)))
       }
-      // A paragraph's newline is part of it, and so is in its lists.
-      if index < text.paragraphs.count - 1 {
+      // A paragraph's newline is part of it, and so is in its lists.  An
+      // empty list item at the end of the text has one all the same, as
+      // a text view gives it, because without a character it could be in
+      // no list.
+      let isEmptyLastItem = paragraph.runs.isEmpty && !paragraph.lists.isEmpty
+      if index < text.paragraphs.count - 1 || isEmptyLastItem {
         result.append(NSAttributedString(string: "\n", attributes: attributes(RichText.Style())))
       }
     }
@@ -137,8 +141,10 @@ extension RichText {
   /// The text an attributed string shows, one paragraph per line, each in
   /// the lists its paragraph style says.
   ///
-  /// A final empty paragraph has no characters to carry lists, so it is
-  /// in none, even when a text view shows it as a list item.
+  /// A final empty paragraph has no characters to carry lists, so a text
+  /// view ends the text with an empty list item by giving it a newline of
+  /// its own.  The empty paragraph after that newline is not part of the
+  /// note's text.
   init(_ attributed: NSAttributedString) {
     guard attributed.length > 0 else {
       self.init()
@@ -164,6 +170,10 @@ extension RichText {
     for (index, start) in starts.enumerated() where start < attributed.length {
       let style = attributed.attribute(.paragraphStyle, at: start, effectiveRange: nil) as? NSParagraphStyle
       paragraphs[index].lists = (style?.textLists ?? []).map(TextLook.kind(of:))
+    }
+    if paragraphs.count > 1, paragraphs.last!.runs.allSatisfy(\.text.isEmpty) {
+      let item = paragraphs[paragraphs.count - 2]
+      if item.runs.allSatisfy(\.text.isEmpty), !item.lists.isEmpty { paragraphs.removeLast() }
     }
     self.init(paragraphs: paragraphs)
   }

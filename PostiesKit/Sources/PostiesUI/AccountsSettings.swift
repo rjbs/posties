@@ -12,19 +12,37 @@ struct AccountsSettings: View {
 
   var body: some View {
     Form {
-      Section("Accounts") {
-        if allNames.isEmpty {
+      Section {
+        if model.accountNames.isEmpty {
           Text("None yet.").foregroundStyle(.secondary)
-        }
-        ForEach(allNames, id: \.self) { name in
-          HStack {
-            Text(name)
-            if let failure = model.loadFailures[name] {
-              Text(failure).foregroundStyle(.red).font(.caption)
+        } else {
+          // A form's rows cannot be dragged into another order, but a
+          // list's can, so the accounts are a list set into the form.
+          List {
+            ForEach(model.accountNames, id: \.self) { name in
+              HStack {
+                Text(name)
+                if let failure = model.loadFailures[name] {
+                  Text(failure).foregroundStyle(.red).font(.caption)
+                }
+                Spacer()
+                Button("Remove…") { removing = name }
+              }
+              .padding(.vertical, 2)
             }
-            Spacer()
-            Button("Remove…") { removing = name }
+            .onMove { model.moveAccounts(fromOffsets: $0, toOffset: $1) }
           }
+          .listStyle(.plain)
+          .scrollContentBackground(.hidden)
+          .scrollDisabled(true)
+          .frame(height: CGFloat(model.accountNames.count) * 36)
+        }
+      } header: {
+        Text("Accounts")
+      } footer: {
+        if model.accountNames.count > 1 {
+          Text("Drag to reorder.  The Notes window's tabs follow this order.")
+            .foregroundStyle(.secondary)
         }
       }
 
@@ -68,10 +86,6 @@ struct AccountsSettings: View {
     } message: {
       Text("Its token and its stickies are forgotten.  Its notes stay in Fastmail.")
     }
-  }
-
-  private var allNames: [String] {
-    model.accounts.map(\.name) + model.loadFailures.keys.sorted()
   }
 
   private func add() {

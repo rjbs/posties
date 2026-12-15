@@ -1,15 +1,17 @@
 import PostiesKit
 import SwiftUI
 
-/// Every account's notes, from which any can be opened as a sticky.
+/// The notes of each account, one account at a time under a tab, from
+/// which any can be opened as a sticky.
 struct NotesView: View {
   @Environment(AppModel.self) private var model
   @Environment(\.openSettings) private var openSettings
   @State private var selection: Set<StickyRef> = []
+  @AppStorage("notesTab") private var chosenTab = ""
 
   var body: some View {
     Group {
-      if model.accounts.isEmpty && model.loadFailures.isEmpty {
+      if model.accountNames.isEmpty {
         ContentUnavailableView {
           Label("No Accounts", systemImage: "note.text")
         } description: {
@@ -18,7 +20,15 @@ struct NotesView: View {
           Button("Open Settings") { openSettings() }
         }
       } else {
-        list
+        if model.accountNames.count > 1 {
+          TabView(selection: Binding(get: { tab }, set: { chosenTab = $0 })) {
+            ForEach(model.accountNames, id: \.self) { name in
+              Tab(value: name) { notes(of: name) } label: { Text(name) }
+            }
+          }
+        } else {
+          notes(of: tab)
+        }
       }
     }
     .frame(minWidth: 320, minHeight: 300)
@@ -28,6 +38,7 @@ struct NotesView: View {
       }
       .disabled(selection.isEmpty)
     }
+    .onChange(of: tab) { selection = [] }
     .task { await model.load() }
     .onAppear { NotesWindow.isOpen = true }
     .onDisappear {
@@ -37,26 +48,41 @@ struct NotesView: View {
     }
   }
 
-  private var list: some View {
-    List(selection: $selection) {
-      ForEach(model.accounts) { account in
-        Section {
-          ForEach(account.notes.map { ListedNote(account: account.name, note: $0) }) { listed in
-            NoteRow(note: listed.note)
-              .tag(listed.id)
-          }
-        } header: {
-          Text(account.name)
-        } footer: {
-          if let failure = account.syncFailure {
-            Text(failure).foregroundStyle(.red)
-          }
-        }
+  /// The account whose tab is shown: the one last chosen, if it is still
+  /// set up, or else the first.
+  private var tab: String {
+    model.accountNames.contains(chosenTab) ? chosenTab : model.accountNames.first ?? ""
+  }
+
+  @ViewBuilder
+  private func notes(of name: String) -> some View {
+    if let account = model.account(named: name) {
+      list(of: account)
+    } else if let failure = model.loadFailures[name] {
+      ContentUnavailableView {
+        Label("Not Opened", systemImage: "exclamationmark.triangle")
+      } description: {
+        Text(failure)
       }
-      ForEach(model.loadFailures.keys.sorted(), id: \.self) { name in
-        Section(name) {
-          Text(model.loadFailures[name] ?? "").foregroundStyle(.red)
-        }
+    } else {
+      ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+  }
+
+  private func list(of account: AccountModel) -> some View {
+    List(selection: $selection) {
+      ForEach(account.notes.map { ListedNote(account: account.name, note: $0) }) { listed in
+        NoteRow(note: listed.note)
+          .tag(listed.id)
+      }
+    }
+    .safeAreaInset(edge: .bottom) {
+      if let failure = account.syncFailure {
+        Text(failure)
+          .foregroundStyle(.red)
+          .frame(maxWidth: .infinity)
+          .padding(6)
+          .background(.bar)
       }
     }
     .contextMenu(forSelectionType: StickyRef.self) { refs in

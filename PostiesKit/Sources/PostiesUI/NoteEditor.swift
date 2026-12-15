@@ -106,7 +106,7 @@ final class NoteEditor: NSObject, NSTextViewDelegate, NSTextStorageDelegate {
     self.look = look
     textView.insertionPointColor = look.color
     textView.linkTextAttributes = [.foregroundColor: look.color, .underlineStyle: NSUnderlineStyle.single.rawValue, .cursor: NSCursor.pointingHand]
-    textView.typingAttributes = look.attributes(for: TextLook.style(of: textView.typingAttributes))
+    textView.typingAttributes = look.restyled(textView.typingAttributes)
     if let storage = textView.textStorage, storage.length > 0 {
       normalize(storage, in: NSRange(location: 0, length: storage.length))
     }
@@ -207,7 +207,7 @@ final class NoteEditor: NSObject, NSTextViewDelegate, NSTextStorageDelegate {
   private func normalize(_ storage: NSTextStorage, in range: NSRange) {
     guard let look else { return }
     storage.enumerateAttributes(in: range) { attributes, range, _ in
-      storage.setAttributes(look.attributes(for: TextLook.style(of: attributes)), range: range)
+      storage.setAttributes(look.restyled(attributes), range: range)
     }
   }
 }

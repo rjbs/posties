@@ -3,6 +3,7 @@ import Testing
 
 private typealias Run = RichText.Run
 private typealias Style = RichText.Style
+private typealias Paragraph = RichText.Paragraph
 
 private func t(_ text: String) -> Run { Run(text) }
 private func b(_ text: String) -> Run { Run(text, Style(bold: true)) }
@@ -11,11 +12,16 @@ private func u(_ text: String) -> Run { Run(text, Style(underline: true)) }
 private func bi(_ text: String) -> Run { Run(text, Style(bold: true, italic: true)) }
 private func link(_ href: String, _ text: String) -> Run { Run(text, Style(link: href)) }
 
+/// A list item: `runs` in `lists`, outermost first.
+private func item(_ lists: [RichText.ListKind], _ runs: Run...) -> Paragraph {
+  Paragraph(runs, lists: lists)
+}
+
 /// Checks that reading `html` finds `paragraphs`, and that the elements
 /// and attributes it cannot keep are `unsupported`.
 private func checkParse(
   _ html: String,
-  _ paragraphs: [[Run]],
+  _ paragraphs: [Paragraph],
   unsupported: Set<String> = [],
   sourceLocation: SourceLocation = #_sourceLocation
 ) {
@@ -25,14 +31,14 @@ private func checkParse(
 }
 
 /// Checks that `paragraphs` are written as `html`.
-private func checkHTML(_ paragraphs: [[Run]], _ html: String, sourceLocation: SourceLocation = #_sourceLocation) {
+private func checkHTML(_ paragraphs: [Paragraph], _ html: String, sourceLocation: SourceLocation = #_sourceLocation) {
   #expect(RichText(paragraphs: paragraphs).html == html, sourceLocation: sourceLocation)
 }
 
 /// Checks that `paragraphs`, written as HTML and read back, are unchanged.
 /// A note Posties saves must not look edited when it comes back from the
 /// server.
-private func checkRoundTrip(_ paragraphs: [[Run]], sourceLocation: SourceLocation = #_sourceLocation) {
+private func checkRoundTrip(_ paragraphs: [Paragraph], sourceLocation: SourceLocation = #_sourceLocation) {
   let text = RichText(paragraphs: paragraphs)
   let parsed = RichText.parse(html: text.html)
   #expect(parsed.text == text, "via \(text.html)", sourceLocation: sourceLocation)
@@ -110,7 +116,6 @@ private func checkRoundTrip(_ paragraphs: [[Run]], sourceLocation: SourceLocatio
 }
 
 @Test func otherMarkupKeepsItsTextButIsReported() {
-  checkParse("<ul><li>one</li><li>two</li></ul>", [[t("one")], [t("two")]], unsupported: ["ul", "li"])
   checkParse(#"<span style="color: red">red</span>"#, [[t("red")]], unsupported: ["style"])
   checkParse(#"a<img src="x.png">b"#, [[t("ab")]], unsupported: ["img"])
   checkParse("<h1>Head</h1>body", [[t("Head")], [t("body")]], unsupported: ["h1"])
@@ -161,4 +166,55 @@ private func checkRoundTrip(_ paragraphs: [[Run]], sourceLocation: SourceLocatio
 @Test func plainTextIsOneParagraphPerLine() {
   #expect(RichText(plainText: "a\n\nb\n") == RichText(paragraphs: [[t("a")], [], [t("b")]]))
   #expect(RichText(plainText: "") == RichText(paragraphs: []))
+}
+
+// MARK: - Lists
+
+@Test func readsLists() {
+  checkParse(
+    "<ul><li>one</li><li>two</li></ul><div>after</div>",
+    [item([.bulleted], t("one")), item([.bulleted], t("two")), [t("after")]]
+  )
+  checkParse("<ol><li>one</li><li><b>two</b></li></ol>", [item([.numbered], t("one")), item([.numbered], b("two"))])
+  checkParse("<ul><li><br></li><li>b</li></ul>", [item([.bulleted]), item([.bulleted], t("b"))])
+  checkParse("<ul><li><div>in a div</div></li></ul>", [item([.bulleted], t("in a div"))])
+}
+
+@Test func readsNestedListsEitherWay() {
+  let nested: [Paragraph] = [
+    item([.bulleted], t("a")), item([.bulleted, .numbered], t("b")), item([.bulleted], t("c")),
+  ]
+  checkParse("<ul><li>a<ol><li>b</li></ol></li><li>c</li></ul>", nested)
+  checkParse("<ul><li>a</li><ol><li>b</li></ol><li>c</li></ul>", nested)
+}
+
+@Test func writesLists() {
+  checkHTML(
+    [[t("before")], item([.bulleted], t("one")), item([.bulleted]), [t("after")]],
+    "<div>before</div><ul><li>one</li><li><br></li></ul><div>after</div>"
+  )
+  checkHTML(
+    [item([.numbered], t("one")), [], item([.numbered], t("again"))],
+    "<ol><li>one</li></ol><div><br></div><ol><li>again</li></ol>"
+  )
+  checkHTML(
+    [item([.bulleted], t("a")), item([.bulleted, .numbered], t("b")), item([.bulleted], t("c"))],
+    "<ul><li>a<ol><li>b</li></ol></li><li>c</li></ul>"
+  )
+  checkHTML([item([.bulleted, .bulleted], t("deep"))], "<ul><ul><li>deep</li></ul></ul>")
+}
+
+@Test func listsSurviveARoundTrip() {
+  checkRoundTrip([item([.bulleted], t("a")), item([.bulleted], b("b"), t(" c"))])
+  checkRoundTrip([item([.bulleted], t("a")), item([.numbered], t("b"))])
+  checkRoundTrip([item([.numbered], t("a")), item([.numbered]), item([.numbered], t("c"))])
+  checkRoundTrip([
+    item([.bulleted], t("a")),
+    item([.bulleted, .bulleted], t("b")),
+    item([.bulleted, .bulleted, .numbered], t("c")),
+    item([.bulleted], t("d")),
+    [t("plain")],
+  ])
+  checkRoundTrip([item([.numbered, .bulleted], t("starts deep")), item([.numbered], t("then not"))])
+  checkRoundTrip([item([.bulleted], link("https://x.test/", "a link"))])
 }

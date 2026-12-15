@@ -84,9 +84,22 @@ struct NoteRow: View {
   let note: Note
 
   var body: some View {
+    let (color, title) = StickyColor.parse(title: note.title)
+    HStack(spacing: 8) {
+      RoundedRectangle(cornerRadius: 2)
+        .fill(color.bar)
+        .strokeBorder(color.border, lineWidth: 0.5)
+        .frame(width: 6)
+      details(title: String(title))
+    }
+    .fixedSize(horizontal: false, vertical: true)
+  }
+
+  /// The title, without its color emoji, over a preview of the body.
+  private func details(title: String) -> some View {
     VStack(alignment: .leading, spacing: 2) {
       HStack {
-        Text(note.title.isEmpty ? "Untitled" : note.title)
+        Text(title.isEmpty ? "Untitled" : title)
           .font(.headline)
         if note.isPending {
           Image(systemName: "arrow.triangle.2.circlepath")

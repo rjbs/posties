@@ -95,6 +95,12 @@ public final class NoteAccount: Sendable {
     return note
   }
 
+  /// The note with a local key, or `nil` if there is none.  Unlike the
+  /// server's id, the local key exists from the moment a note is made.
+  public func note(key: LocalKey) async throws -> Note? {
+    try await engine.object(key: key).flatMap(Note.init)
+  }
+
   // MARK: - Writing
   //
   // Every write goes to the mirror and reaches the server on the next

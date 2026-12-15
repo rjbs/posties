@@ -28,6 +28,19 @@ struct AccountsSettings: View {
         }
       }
 
+      if model.accounts.count > 1 {
+        Section {
+          Picker("New stickies go to", selection: Binding(
+            get: { model.defaultAccount?.name ?? "" },
+            set: { model.defaultAccountName = $0 }
+          )) {
+            ForEach(model.accounts) { account in
+              Text(account.name).tag(account.name)
+            }
+          }
+        }
+      }
+
       Section("Add an Account") {
         TextField("Name", text: $name, prompt: Text("Personal"))
         SecureField("API token", text: $token)

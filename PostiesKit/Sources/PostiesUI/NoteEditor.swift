@@ -23,6 +23,11 @@ struct NoteTextView: NSViewRepresentable {
     context.coordinator.attach(to: textView)
     controller.editor = context.coordinator
     context.coordinator.show(note, in: look)
+    if controller.focusesBody {
+      controller.focusesBody = false
+      // The view is not in its window until this returns.
+      DispatchQueue.main.async { textView.window?.makeFirstResponder(textView) }
+    }
     return scrollView
   }
 

@@ -20,12 +20,17 @@ public enum AppModelError: Error, LocalizedError {
   case noToken(String)
   case badName
   case duplicateName(String)
+  case noAccounts
+  case moveNotSaved(String, String)
 
   public var errorDescription: String? {
     switch self {
     case .noToken(let name): "There is no token in the Keychain for \(name)."
     case .badName: "An account name must be non-empty and contain no slash."
     case .duplicateName(let name): "There is already an account named \(name)."
+    case .noAccounts: "Add an account in Settings to make stickies."
+    case .moveNotSaved(let name, let reason):
+      "The note could not be saved to \(name), so it was left where it was.  \(reason)"
     }
   }
 }
@@ -154,7 +159,9 @@ public final class AppModel {
     }
   }
 
-  private func showSticky(_ ref: StickyRef) async {
+  /// Shows a sticky's window, making it if need be.  With `focusingBody`,
+  /// the cursor is put in the body, ready to type.
+  private func showSticky(_ ref: StickyRef, focusingBody: Bool = false) async {
     if let controller = stickyWindows[ref] {
       controller.show()
       return
@@ -166,8 +173,85 @@ public final class AppModel {
     let controller = StickyWindowController(
       ref: ref, layout: layout, model: self, cascadeIndex: stickyWindows.count
     )
+    controller.focusesBody = focusingBody
     stickyWindows[ref] = controller
     controller.show()
+  }
+
+  // MARK: - New stickies, and moving them
+
+  /// The account new stickies are made in, by name, or `nil` for the
+  /// first account.  It is this Mac's preference.
+  public var defaultAccountName: String? = UserDefaults.standard.string(forKey: "defaultAccount") {
+    didSet { UserDefaults.standard.set(defaultAccountName, forKey: "defaultAccount") }
+  }
+
+  /// The account new stickies are made in: the one chosen, if it is
+  /// still set up, or else the first.
+  public var defaultAccount: AccountModel? {
+    defaultAccountName.flatMap(account(named:)) ?? accounts.first
+  }
+
+  /// Makes an empty note in the default account and opens it as a sticky,
+  /// ready to type in.
+  public func newSticky() {
+    Task {
+      do {
+        guard let account = defaultAccount else { throw AppModelError.noAccounts }
+        let key = try await account.account.create(title: "", html: "")
+        // The note is read in before its window opens, so that the window
+        // is not closed at once as showing a note that doesn't exist.
+        await account.reload()
+        try await account.account.stickies.setOpen(key, true)
+        await showSticky(StickyRef(account: account.name, key: key), focusingBody: true)
+      } catch {
+        report(error)
+      }
+    }
+  }
+
+  /// Moves a sticky's note to another account, keeping its layout here.
+  ///
+  /// The accounts may belong to different Fastmail customers, so there is
+  /// no server-side move: the note is copied and the original destroyed.
+  /// The original is destroyed only once the server has the copy, so a
+  /// move that fails, offline say, leaves the note where it was.
+  public func move(_ ref: StickyRef, to targetName: String) {
+    guard let source = account(named: ref.account), let target = account(named: targetName),
+          source !== target else { return }
+    Task {
+      do {
+        await stickyWindows[ref]?.editor?.flush()
+        guard let note = try await source.account.note(key: ref.key) else { return }
+        let layout = try await source.account.stickies.layout(ref.key)
+        let html = note.isHTML ? note.body : RichText(plainText: note.body).html
+        let key = try await target.account.create(title: note.title, html: html)
+
+        var failure = ""
+        do { try await target.account.sync() } catch { failure = error.localizedDescription }
+        guard try await target.account.note(key: key)?.id != nil else {
+          // Never pushed, so destroying it here just forgets it.
+          try? await target.account.engine.destroy(key)
+          throw AppModelError.moveNotSaved(targetName, failure)
+        }
+
+        try await target.account.stickies.setLayout(key, layout)
+        try await target.account.stickies.setOpen(key, true)
+        await target.reload()
+        stickyWindows[ref]?.close()
+        try await source.account.destroy(note)
+        await showSticky(StickyRef(account: targetName, key: key))
+        Task { try? await source.account.sync() }
+      } catch {
+        report(error)
+      }
+    }
+  }
+
+  /// Tells the user of an error from something they asked for.
+  func report(_ error: any Error) {
+    let alert = NSAlert(error: error)
+    alert.runModal()
   }
 
   /// Called as a sticky's window closes.  Unless the app is quitting, or

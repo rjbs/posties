@@ -125,6 +125,15 @@ struct StickyTitleBar: View {
     Button(controller.layout.isCollapsed ? "Expand" : "Collapse") {
       controller.toggleCollapsed()
     }
+    let others = model.accounts.filter { $0.name != controller.ref.account }
+    if !others.isEmpty {
+      Menu("Move to Account") {
+        ForEach(others) { account in
+          Button(account.name) { model.move(controller.ref, to: account.name) }
+        }
+      }
+      .disabled(!canEdit)
+    }
     Divider()
     Button("Close") { controller.close() }
   }

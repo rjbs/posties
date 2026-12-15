@@ -32,6 +32,9 @@ final class StickyWindowController: NSObject, NSWindowDelegate {
   /// The editor in the window, whose unsaved edits must be saved before
   /// the window goes.
   @ObservationIgnored weak var editor: NoteEditor?
+  /// Whether the body takes the cursor when the window first shows, as
+  /// for a new sticky.
+  @ObservationIgnored var focusesBody = false
   @ObservationIgnored private var pendingSave: Task<Void, Never>?
 
   init(ref: StickyRef, layout: StickyLayout, model: AppModel, cascadeIndex: Int) {

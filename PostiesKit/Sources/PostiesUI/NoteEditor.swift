@@ -5,12 +5,13 @@ import SwiftUI
 /// A sticky's body: an editable rich text view over its note.
 struct NoteTextView: NSViewRepresentable {
   let controller: StickyWindowController
+  let ref: StickyRef
   let note: Note
   let look: TextLook
   @Environment(AppModel.self) private var model
 
   func makeCoordinator() -> NoteEditor {
-    NoteEditor(ref: controller.ref, model: model)
+    NoteEditor(ref: ref, model: model)
   }
 
   func makeNSView(context: Context) -> NSScrollView {
@@ -23,6 +24,11 @@ struct NoteTextView: NSViewRepresentable {
     context.coordinator.attach(to: textView)
     controller.editor = context.coordinator
     context.coordinator.show(note, in: look)
+    if controller.focusesBody {
+      controller.focusesBody = false
+      // The view is not in its window until this returns.
+      DispatchQueue.main.async { textView.window?.makeFirstResponder(textView) }
+    }
     return scrollView
   }
 

@@ -43,8 +43,10 @@ public struct PostiesScenes: Scene {
         .environment(model)
     }
     .commands {
-      // Stickies are opened from notes, so there is no File > New.
-      CommandGroup(replacing: .newItem) {}
+      CommandGroup(replacing: .newItem) {
+        Button("New Sticky") { model.newSticky() }
+          .keyboardShortcut("n")
+      }
       FormatCommands()
     }
 

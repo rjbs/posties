@@ -12,6 +12,10 @@ final class StickyWindow: NSWindow {
 
 /// One sticky's window, and its layout on this Mac.
 ///
+/// A sticky with no `ref` is a draft: a new sticky whose note will be
+/// made only once it has a title.  A draft saves no layout, as there is
+/// no note to keep it for.
+///
 /// Sticky windows are made with AppKit rather than as a SwiftUI scene,
 /// because nearly everything a sticky does is something SwiftUI offers
 /// only per scene or not at all: an exact frame restored from the
@@ -25,16 +29,20 @@ final class StickyWindowController: NSObject, NSWindowDelegate {
   /// How opaque a translucent sticky is.
   static let translucentAlpha: CGFloat = 0.7
 
-  let ref: StickyRef
+  private(set) var ref: StickyRef?
+  var isDraft: Bool { ref == nil }
   private(set) var layout: StickyLayout
   @ObservationIgnored let window: StickyWindow
   @ObservationIgnored private weak var model: AppModel?
   /// The editor in the window, whose unsaved edits must be saved before
   /// the window goes.
   @ObservationIgnored weak var editor: NoteEditor?
+  /// Whether the body takes the cursor when the window first shows, as
+  /// for a new sticky.
+  @ObservationIgnored var focusesBody = false
   @ObservationIgnored private var pendingSave: Task<Void, Never>?
 
-  init(ref: StickyRef, layout: StickyLayout, model: AppModel, cascadeIndex: Int) {
+  init(ref: StickyRef?, layout: StickyLayout, model: AppModel, cascadeIndex: Int) {
     self.ref = ref
     self.model = model
     var layout = layout
@@ -64,10 +72,21 @@ final class StickyWindowController: NSObject, NSWindowDelegate {
 
   func show() {
     window.makeKeyAndOrderFront(nil)
+    // SwiftUI can focus the title field of a draft only from a hosting
+    // view that is first responder.
+    if isDraft { window.makeFirstResponder(window.contentView) }
   }
 
   func close() {
     window.close()
+  }
+
+  /// Makes a draft an ordinary sticky, now that its note exists, with the
+  /// cursor in its body.
+  func becomeSticky(_ ref: StickyRef) {
+    focusesBody = true
+    self.ref = ref
+    save()
   }
 
   // MARK: - Collapsing, floating and translucency
@@ -116,7 +135,7 @@ final class StickyWindowController: NSObject, NSWindowDelegate {
     pendingSave?.cancel()
     let editor = editor
     Task { await editor?.flush() }
-    model?.stickyDidClose(ref)
+    model?.stickyDidClose(self)
   }
 
   /// Takes the window's frame as the expanded frame.  While collapsed,
@@ -139,8 +158,8 @@ final class StickyWindowController: NSObject, NSWindowDelegate {
   /// every step of a drag.
   private func save() {
     pendingSave?.cancel()
+    guard let ref else { return }
     let layout = layout
-    let ref = ref
     pendingSave = Task { [weak model] in
       try? await Task.sleep(for: .milliseconds(300))
       guard !Task.isCancelled else { return }

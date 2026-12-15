@@ -1,0 +1,65 @@
+#!/usr/bin/env perl
+use v5.36;
+
+use Getopt::Long::Descriptive;
+use HTTP::Tiny;
+use JSON::PP;
+
+my ($opt, $usage) = describe_options(
+  '%c %o [CALLS-JSON]',
+  [ 'session',        'print the session object and exit' ],
+  [ 'using|u=s@',     'capabilities to use, beyond core; may be repeated' ],
+  [ 'account|a=s',    'account id; default: primary account of the first --using' ],
+  [ 'token-env|t=s',  'environment variable holding the API token',
+                      { default => 'POSTIES_TEST_TOKEN' } ],
+  [ 'session-url=s',  'JMAP session URL',
+                      { default => 'https://api.fastmail.com/jmap/session' } ],
+  [],
+  [ 'help|h',         'show this help', { shortcircuit => 1 } ],
+);
+
+print($usage->text), exit if $opt->help;
+
+my $token = $ENV{ $opt->token_env }
+  // die "no token in \$" . $opt->token_env . "\n";
+
+my $JSON = JSON::PP->new->utf8->canonical->pretty;
+my $http = HTTP::Tiny->new(default_headers => {
+  Authorization  => "Bearer $token",
+  'Content-Type' => 'application/json',
+});
+
+sub check ($res) {
+  die "$res->{status} $res->{reason}\n$res->{content}\n" unless $res->{success};
+  return $JSON->decode($res->{content});
+}
+
+my $session = check($http->get($opt->session_url));
+
+if ($opt->session) {
+  print $JSON->encode($session);
+  exit;
+}
+
+my @using = ('urn:ietf:params:jmap:core', @{ $opt->using // [] });
+
+my $account_id = $opt->account
+              // $session->{primaryAccounts}{ $using[1] // $using[0] }
+              // die "no primary account for $using[-1]; give --account\n";
+
+my $calls_json = @ARGV ? $ARGV[0] : do { local $/; <STDIN> };
+my $calls = JSON::PP->new->utf8->decode($calls_json);
+
+# A call written as [ name, args ] gets a call id; args without accountId
+# get the chosen account, so that probes need not repeat it.
+for my $i (keys @$calls) {
+  my $call = $calls->[$i];
+  $call->[1]{accountId} //= $account_id;
+  $call->[2] //= "c$i";
+}
+
+my $response = check($http->post($session->{apiUrl}, {
+  content => $JSON->encode({ using => \@using, methodCalls => $calls }),
+}));
+
+print $JSON->encode($response->{methodResponses});

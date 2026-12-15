@@ -16,9 +16,15 @@ public final class PostiesAppDelegate: NSObject, NSApplicationDelegate {
     }
   }
 
+  /// Saves unsaved edits before quitting.  They are saved to the mirror,
+  /// and reach the server at the next sync, even if that is the next launch.
   public func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
     model.isTerminating = true
-    return .terminateNow
+    Task {
+      await model.flushEdits()
+      sender.reply(toApplicationShouldTerminate: true)
+    }
+    return .terminateLater
   }
 }
 
@@ -39,6 +45,7 @@ public struct PostiesScenes: Scene {
     .commands {
       // Stickies are opened from notes, so there is no File > New.
       CommandGroup(replacing: .newItem) {}
+      FormatCommands()
     }
 
     Settings {

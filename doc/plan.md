@@ -86,8 +86,11 @@ restored per note.
 
 HTML subset to `AttributedString` and back: bold, italic, underline,
 links.  The
-unsupported-markup warning.  A spike on whether SwiftUI's rich
-`TextEditor` can do lists, or whether lists mean a wrapped `NSTextView`.
+unsupported-markup warning.  The editor is an `NSTextView`, not SwiftUI's
+`TextEditor`: the window is AppKit anyway, and `NSTextView` gives the
+Format menu, undo, link detection and a hook before every change.  It
+also supports lists natively (`NSTextList`), so lists are now only a
+matter of reading and writing `<ul>`, `<ol>` and `<li>`.
 
 ### 5. Polish
 

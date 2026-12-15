@@ -87,3 +87,9 @@ struct NoteRow: View {
     .padding(.vertical, 2)
   }
 }
+
+/// A note's body as plain text, to preview.
+func previewText(of note: Note) -> String {
+  guard note.isHTML else { return note.body }
+  return RichText.parse(html: note.body).text.plainText
+}

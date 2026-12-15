@@ -38,30 +38,39 @@ public final class AppModel {
   /// Set as the app quits, so that sticky windows closing then are not
   /// taken as the user closing them.
   @ObservationIgnored public var isTerminating = false
-  /// Whether the stickies open at last quit have been opened again.
-  @ObservationIgnored public var restoredStickies = false
+  @ObservationIgnored private var stickyWindows: [StickyRef: StickyWindowController] = [:]
+  /// Stickies being opened, whose layout is still being read.
+  @ObservationIgnored private var opening: Set<StickyRef> = []
   @ObservationIgnored private let registry = AccountRegistry()
-  @ObservationIgnored private var loaded = false
+  @ObservationIgnored private var loading: Task<Void, Never>?
 
   public init() {}
 
-  /// Opens every registered account.  Later calls do nothing.
+  /// Opens every registered account.  Every call waits for the same
+  /// load, so whichever caller comes first, all find the accounts open.
   public func load() async {
-    guard !loaded else { return }
-    loaded = true
-    for name in registry.names() {
-      do {
-        guard let token = try TokenStore.token(for: name) else { throw AppModelError.noToken(name) }
-        try await open(name: name, token: token)
-      } catch {
-        loadFailures[name] = error.localizedDescription
+    if loading == nil {
+      loading = Task {
+        for name in registry.names() {
+          do {
+            guard let token = try TokenStore.token(for: name) else { throw AppModelError.noToken(name) }
+            try await open(name: name, token: token)
+          } catch {
+            loadFailures[name] = error.localizedDescription
+          }
+        }
       }
     }
+    await loading?.value
   }
 
   private func open(name: String, token: String) async throws {
     let account = try await NoteAccount.open(token: token, directory: PostiesFiles.directory(forAccount: name))
     let model = AccountModel(name: name, account: account)
+    // The notes are read before the account is listed, so that stickies
+    // reopened at launch have their notes to show.
+    await model.reload()
+    model.onReload = { [weak self] in self?.closeVanishedStickies(of: name) }
     model.start()
     accounts.append(model)
   }
@@ -86,6 +95,9 @@ public final class AppModel {
   /// Forgets an account: its token, its mirror and its stickies.  The
   /// notes on the server are untouched.
   public func removeAccount(named name: String) throws {
+    for (ref, controller) in stickyWindows where ref.account == name {
+      controller.close()
+    }
     if let model = account(named: name) {
       model.stop()
       accounts.removeAll { $0 === model }
@@ -96,19 +108,86 @@ public final class AppModel {
     try? FileManager.default.removeItem(at: PostiesFiles.directory(forAccount: name))
   }
 
-  /// The stickies open at last quit, across every account.
-  public func openStickies() async -> [StickyRef] {
-    var refs: [StickyRef] = []
-    for account in accounts {
-      let keys = (try? await account.account.stickies.openKeys()) ?? []
-      refs += keys.map { StickyRef(account: account.name, key: $0) }
-    }
-    return refs
+  public func note(for ref: StickyRef) -> Note? {
+    account(named: ref.account)?.note(ref.key)
   }
 
-  public func setSticky(_ ref: StickyRef, isOpen: Bool) {
+  // MARK: - Stickies
+
+  /// Reopens the stickies open at last quit, across every account.
+  public func restoreStickies() async {
+    for account in accounts {
+      let keys = (try? await account.account.stickies.openKeys()) ?? []
+      for key in keys where account.note(key) != nil {
+        await showSticky(StickyRef(account: account.name, key: key))
+      }
+    }
+  }
+
+  /// Shows a note as a sticky, bringing its window forward if it is
+  /// already open, and remembers that it is open.
+  public func openSticky(_ ref: StickyRef) {
     guard let account = account(named: ref.account) else { return }
-    Task { try? await account.account.stickies.setOpen(ref.key, isOpen) }
+    Task {
+      try? await account.account.stickies.setOpen(ref.key, true)
+      await showSticky(ref)
+    }
+  }
+
+  private func showSticky(_ ref: StickyRef) async {
+    if let controller = stickyWindows[ref] {
+      controller.show()
+      return
+    }
+    guard let account = account(named: ref.account), !opening.contains(ref) else { return }
+    opening.insert(ref)
+    defer { opening.remove(ref) }
+    let layout = (try? await account.account.stickies.layout(ref.key)) ?? StickyLayout()
+    let controller = StickyWindowController(
+      ref: ref, layout: layout, model: self, cascadeIndex: stickyWindows.count
+    )
+    stickyWindows[ref] = controller
+    controller.show()
+  }
+
+  /// Called as a sticky's window closes.  Unless the app is quitting, or
+  /// the note is gone, the sticky is remembered as closed.
+  func stickyDidClose(_ ref: StickyRef) {
+    stickyWindows[ref] = nil
+    guard !isTerminating, let account = account(named: ref.account), account.note(ref.key) != nil else { return }
+    Task { try? await account.account.stickies.setOpen(ref.key, false) }
+  }
+
+  /// Closes the stickies of an account's notes that no longer exist.
+  /// Their rows went with the notes.
+  private func closeVanishedStickies(of name: String) {
+    guard let account = account(named: name) else { return }
+    for (ref, controller) in stickyWindows where ref.account == name && account.note(ref.key) == nil {
+      controller.close()
+    }
+  }
+
+  func saveLayout(_ layout: StickyLayout, of ref: StickyRef) async {
+    try? await account(named: ref.account)?.account.stickies.setLayout(ref.key, layout)
+  }
+
+  // MARK: - Editing notes
+
+  /// Recolors a sticky by rewriting its note's title.
+  public func setColor(_ color: StickyColor, of ref: StickyRef) {
+    guard let account = account(named: ref.account), let note = account.note(ref.key) else { return }
+    let title = color.applied(to: note.title)
+    guard title != note.title else { return }
+    Task { try? await account.account.setTitle(title, of: note) }
+  }
+
+  /// Retitles a sticky's note, as shown without its color emoji, keeping
+  /// its color.
+  public func rename(_ ref: StickyRef, showing shown: String) {
+    guard let account = account(named: ref.account), let note = account.note(ref.key) else { return }
+    let title = StickyColor.parse(title: note.title).color.title(showing: shown)
+    guard title != note.title else { return }
+    Task { try? await account.account.setTitle(title, of: note) }
   }
 }
 
@@ -122,6 +201,8 @@ public final class AccountModel: Identifiable {
   /// The last sync failure, if the most recent sync failed.
   public private(set) var syncFailure: String?
   @ObservationIgnored let account: NoteAccount
+  /// Called after every reload of the notes.
+  @ObservationIgnored var onReload: (@MainActor () -> Void)?
   @ObservationIgnored private var tasks: [Task<Void, Never>] = []
 
   init(name: String, account: NoteAccount) {
@@ -164,7 +245,9 @@ public final class AccountModel: Identifiable {
     tasks = []
   }
 
-  private func reload() async {
-    if let notes = try? await account.notes() { self.notes = notes }
+  func reload() async {
+    guard let notes = try? await account.notes() else { return }
+    self.notes = notes
+    onReload?()
   }
 }

@@ -4,7 +4,6 @@ import SwiftUI
 /// Every account's notes, from which any can be opened as a sticky.
 struct NotesView: View {
   @Environment(AppModel.self) private var model
-  @Environment(\.openWindow) private var openWindow
   @Environment(\.openSettings) private var openSettings
   @State private var selection: Set<StickyRef> = []
 
@@ -29,12 +28,7 @@ struct NotesView: View {
       }
       .disabled(selection.isEmpty)
     }
-    .task {
-      await model.load()
-      guard !model.restoredStickies else { return }
-      model.restoredStickies = true
-      for ref in await model.openStickies() { openWindow(value: ref) }
-    }
+    .task { await model.load() }
   }
 
   private var list: some View {
@@ -67,8 +61,7 @@ struct NotesView: View {
   }
 
   private func open(_ ref: StickyRef) {
-    model.setSticky(ref, isOpen: true)
-    openWindow(value: ref)
+    model.openSticky(ref)
   }
 }
 

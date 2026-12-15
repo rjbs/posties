@@ -103,10 +103,13 @@ For Posties:
 A note written by hand in Fastmail's web editor (2026-12-15) came back as
 a complete document with a `<div>` per line, `<div><br></div>` for a
 blank line, `<b>`, `<i>`, `<u>` and `<a href>`.  The editor puts `&nbsp;`
-on both sides of each formatted run, where a plain space was typed.  It
-has no list markup; whether the editor can make lists is untested.
-Posties writes lists as `<ul>` or `<ol>` with an `<li>` per item, a
-nested list inside the item before it, and `<br>` for an empty item.
+on both sides of each formatted run, where a plain space was typed.
+
+Its lists (checked the same day) are `<ul>` or `<ol>` with an `<li>` per
+item, set between the `<div>` lines, as in
+`<div>Bullets:</div><ul><li>one</li><li>two</li></ul><div>…`.  Posties writes
+lists the same way, with a nested list inside the item before it and
+`<br>` for an empty item.  Nesting from the web editor is untested.
 
 ## Not yet probed
 

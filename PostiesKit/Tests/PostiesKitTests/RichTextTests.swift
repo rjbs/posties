@@ -62,6 +62,22 @@ private func checkRoundTrip(_ paragraphs: [Paragraph], sourceLocation: SourceLoc
   )
 }
 
+/// Lists as Fastmail's editor writes them, read and then written back the
+/// same way, so a note with lists keeps its markup when Posties saves it.
+@Test func readsAndWritesListsAsFastmailsEditorDoes() {
+  let html = "<div>Bullet list:</div><ul><li>one</li><li>two</li><li>three</li></ul>"
+    + "<div>Ordered list:</div><ol><li>first</li><li>second</li><li>third</li></ol><div>the end</div>"
+  let paragraphs: [Paragraph] = [
+    [t("Bullet list:")],
+    item([.bulleted], t("one")), item([.bulleted], t("two")), item([.bulleted], t("three")),
+    [t("Ordered list:")],
+    item([.numbered], t("first")), item([.numbered], t("second")), item([.numbered], t("third")),
+    [t("the end")],
+  ]
+  checkParse("<!DOCTYPE html><html><head><title></title></head><body>\(html)</body></html>\n", paragraphs)
+  checkHTML(paragraphs, html)
+}
+
 @Test func readsAFragment() {
   checkParse("<div>Edited <b>body</b>.</div>\n", [[t("Edited "), b("body"), t(".")]])
 }

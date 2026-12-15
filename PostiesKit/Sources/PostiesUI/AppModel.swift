@@ -38,6 +38,10 @@ public enum AppModelError: Error, LocalizedError {
 /// Every account Posties is set up for, each syncing in the background.
 @MainActor @Observable
 public final class AppModel {
+  /// Every account set up, by name, in the order the user has put them.
+  /// It includes accounts that failed to open or are still opening.
+  public private(set) var accountNames: [String] = []
+  /// The accounts that are open, in the order of `accountNames`.
   public private(set) var accounts: [AccountModel] = []
   /// Accounts that could not be opened at launch, by name, with why.
   public private(set) var loadFailures: [String: String] = [:]
@@ -81,8 +85,9 @@ public final class AppModel {
   /// load, so whichever caller comes first, all find the accounts open.
   public func load() async {
     if loading == nil {
+      accountNames = registry.names()
       loading = Task {
-        for name in registry.names() {
+        for name in accountNames {
           do {
             guard let token = try TokenStore.token(for: name) else { throw AppModelError.noToken(name) }
             try await open(name: name, token: token)
@@ -104,6 +109,24 @@ public final class AppModel {
     model.onReload = { [weak self] in self?.closeVanishedStickies(of: name) }
     model.start()
     accounts.append(model)
+    sortAccounts()
+  }
+
+  private func sortAccounts() {
+    let order = Dictionary(uniqueKeysWithValues: accountNames.enumerated().map { ($1, $0) })
+    accounts.sort { order[$0.name, default: .max] < order[$1.name, default: .max] }
+  }
+
+  /// Moves accounts in the order, as `Array.move(fromOffsets:toOffset:)`
+  /// does, and saves the new order.
+  public func moveAccounts(fromOffsets source: IndexSet, toOffset destination: Int) {
+    accountNames.move(fromOffsets: source, toOffset: destination)
+    sortAccounts()
+    do {
+      try registry.save(accountNames)
+    } catch {
+      report(error)
+    }
   }
 
   public func account(named name: String) -> AccountModel? {
@@ -119,7 +142,8 @@ public final class AppModel {
     guard !registry.names().contains(name) else { throw AppModelError.duplicateName(name) }
     try await open(name: name, token: token)
     try TokenStore.setToken(token, for: name)
-    try registry.save(registry.names() + [name])
+    accountNames.append(name)
+    try registry.save(accountNames)
     loadFailures[name] = nil
   }
 
@@ -135,7 +159,8 @@ public final class AppModel {
     }
     loadFailures[name] = nil
     try TokenStore.removeToken(for: name)
-    try registry.save(registry.names().filter { $0 != name })
+    accountNames.removeAll { $0 == name }
+    try registry.save(accountNames)
     try? FileManager.default.removeItem(at: PostiesFiles.directory(forAccount: name))
   }
 

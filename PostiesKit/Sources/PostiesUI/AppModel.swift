@@ -45,6 +45,8 @@ public final class AppModel {
   /// taken as the user closing them.
   @ObservationIgnored public var isTerminating = false
   @ObservationIgnored private var stickyWindows: [StickyRef: StickyWindowController] = [:]
+  /// The sticky whose window is key, for the Sticky menu to act on.
+  var frontSticky: StickyWindowController?
   /// New stickies not yet named, which have no note and so no ref.
   @ObservationIgnored private var drafts: [StickyWindowController] = []
   /// Drafts whose notes are being made.

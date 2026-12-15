@@ -48,6 +48,7 @@ public struct PostiesScenes: Scene {
           .keyboardShortcut("n")
       }
       FormatCommands()
+      StickyCommands(model: model)
     }
 
     Settings {

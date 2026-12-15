@@ -8,6 +8,12 @@ import SwiftUI
 final class StickyWindow: NSWindow {
   override var canBecomeKey: Bool { true }
   override var canBecomeMain: Bool { true }
+
+  /// File > Close, and Cmd-W.  A window without a close button cannot be
+  /// closed this way, so a borderless one has to say how.
+  override func performClose(_ sender: Any?) {
+    if delegate?.windowShouldClose?(self) ?? true { close() }
+  }
 }
 
 /// One sticky's window, and its layout on this Mac.
@@ -40,6 +46,8 @@ final class StickyWindowController: NSObject, NSWindowDelegate {
   /// Whether the body takes the cursor when the window first shows, as
   /// for a new sticky.
   @ObservationIgnored var focusesBody = false
+  /// Set to ask the title bar to start renaming, as from the Sticky menu.
+  var renameRequested = false
   @ObservationIgnored private var pendingSave: Task<Void, Never>?
 
   init(ref: StickyRef?, layout: StickyLayout, model: AppModel, cascadeIndex: Int) {
@@ -131,7 +139,16 @@ final class StickyWindowController: NSObject, NSWindowDelegate {
     recordFrame()
   }
 
+  func windowDidBecomeKey(_ notification: Notification) {
+    model?.frontSticky = self
+  }
+
+  func windowDidResignKey(_ notification: Notification) {
+    if model?.frontSticky === self { model?.frontSticky = nil }
+  }
+
   func windowWillClose(_ notification: Notification) {
+    if model?.frontSticky === self { model?.frontSticky = nil }
     pendingSave?.cancel()
     let editor = editor
     Task { await editor?.flush() }

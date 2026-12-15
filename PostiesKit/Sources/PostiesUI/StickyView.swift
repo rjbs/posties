@@ -104,6 +104,12 @@ struct StickyTitleBar: View {
     .simultaneousGesture(TapGesture(count: 2).onEnded { controller.toggleCollapsed() })
     .allowsWindowActivationEvents(true)
     .contextMenu { menu(shown: shown) }
+    .onChange(of: controller.renameRequested) { _, requested in
+      guard requested else { return }
+      controller.renameRequested = false
+      draft = shown
+      editing = true
+    }
   }
 
   @ViewBuilder

@@ -41,9 +41,9 @@ struct NotesView: View {
     List(selection: $selection) {
       ForEach(model.accounts) { account in
         Section {
-          ForEach(account.notes, id: \.key) { note in
-            NoteRow(note: note)
-              .tag(StickyRef(account: account.name, key: note.key))
+          ForEach(account.notes.map { ListedNote(account: account.name, note: $0) }) { listed in
+            NoteRow(note: listed.note)
+              .tag(listed.id)
           }
         } header: {
           Text(account.name)
@@ -69,6 +69,15 @@ struct NotesView: View {
   private func open(_ ref: StickyRef) {
     model.openSticky(ref)
   }
+}
+
+/// A note in the list, identified by its account as well as its key: a
+/// key is unique only within its account's database, and the list's rows
+/// must be unique across every account.
+private struct ListedNote: Identifiable {
+  let account: String
+  let note: Note
+  var id: StickyRef { StickyRef(account: account, key: note.key) }
 }
 
 struct NoteRow: View {

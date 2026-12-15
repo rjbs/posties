@@ -38,8 +38,7 @@ guard let token = ProcessInfo.processInfo.environment[tokenVariable] else {
   fail("no token in $\(tokenVariable)")
 }
 
-let directory = URL.applicationSupportDirectory
-  .appending(path: "Posties/accounts/\(accountName)")
+let directory = PostiesFiles.directory(forAccount: accountName)
 
 func describe(_ note: Note) -> String {
   let id = note.id ?? "(new)"

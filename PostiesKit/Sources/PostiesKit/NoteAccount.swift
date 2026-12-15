@@ -165,6 +165,9 @@ extension NoteAccount {
     migrator.registerMigration("posties-3") { db in
       try db.execute(sql: "ALTER TABLE posties_sticky ADD COLUMN is_translucent INTEGER NOT NULL DEFAULT 0")
     }
+    migrator.registerMigration("posties-4") { db in
+      try db.execute(sql: "ALTER TABLE posties_sticky ADD COLUMN is_monospaced INTEGER NOT NULL DEFAULT 0")
+    }
     try migrator.migrate(pool)
     return pool
   }
@@ -180,12 +183,22 @@ public struct StickyLayout: Sendable, Hashable {
   public var isFloating: Bool
   public var isCollapsed: Bool
   public var isTranslucent: Bool
+  /// Whether the text is in a monospaced face rather than the usual
+  /// proportional one.
+  public var isMonospaced: Bool
 
-  public init(frame: CGRect? = nil, isFloating: Bool = false, isCollapsed: Bool = false, isTranslucent: Bool = false) {
+  public init(
+    frame: CGRect? = nil,
+    isFloating: Bool = false,
+    isCollapsed: Bool = false,
+    isTranslucent: Bool = false,
+    isMonospaced: Bool = false
+  ) {
     self.frame = frame
     self.isFloating = isFloating
     self.isCollapsed = isCollapsed
     self.isTranslucent = isTranslucent
+    self.isMonospaced = isMonospaced
   }
 }
 
@@ -221,7 +234,7 @@ public struct StickyStore: Sendable {
     try await database.read { db in
       guard let row = try Row.fetchOne(
         db,
-        sql: "SELECT x, y, width, height, is_floating, is_collapsed, is_translucent FROM posties_sticky WHERE key = ?",
+        sql: "SELECT x, y, width, height, is_floating, is_collapsed, is_translucent, is_monospaced FROM posties_sticky WHERE key = ?",
         arguments: [key.rawValue]
       ) else { return StickyLayout() }
       var frame: CGRect?
@@ -233,7 +246,8 @@ public struct StickyStore: Sendable {
         frame: frame,
         isFloating: row["is_floating"],
         isCollapsed: row["is_collapsed"],
-        isTranslucent: row["is_translucent"]
+        isTranslucent: row["is_translucent"],
+        isMonospaced: row["is_monospaced"]
       )
     }
   }
@@ -243,18 +257,18 @@ public struct StickyStore: Sendable {
     try await database.write { db in
       try db.execute(
         sql: """
-          INSERT INTO posties_sticky (key, is_open, x, y, width, height, is_floating, is_collapsed, is_translucent)
-          VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?)
+          INSERT INTO posties_sticky (key, is_open, x, y, width, height, is_floating, is_collapsed, is_translucent, is_monospaced)
+          VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?, ?)
           ON CONFLICT (key) DO UPDATE SET
             x = excluded.x, y = excluded.y, width = excluded.width, height = excluded.height,
             is_floating = excluded.is_floating, is_collapsed = excluded.is_collapsed,
-            is_translucent = excluded.is_translucent
+            is_translucent = excluded.is_translucent, is_monospaced = excluded.is_monospaced
           """,
         arguments: [
           key.rawValue,
           layout.frame.map { Double($0.minX) }, layout.frame.map { Double($0.minY) },
           layout.frame.map { Double($0.width) }, layout.frame.map { Double($0.height) },
-          layout.isFloating, layout.isCollapsed, layout.isTranslucent,
+          layout.isFloating, layout.isCollapsed, layout.isTranslucent, layout.isMonospaced,
         ]
       )
     }

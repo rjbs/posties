@@ -97,6 +97,11 @@ final class StickyWindowController: NSObject, NSWindowDelegate {
     save()
   }
 
+  func toggleMonospaced() {
+    layout.isMonospaced.toggle()
+    save()
+  }
+
   // MARK: - NSWindowDelegate
 
   func windowDidMove(_ notification: Notification) {

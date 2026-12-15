@@ -18,7 +18,10 @@ struct StickyView: View {
           NoteTextView(
             controller: controller,
             note: note,
-            look: TextLook(font: model.textFont, color: NSColor(color.text))
+            look: TextLook(
+              font: model.textFont(monospaced: controller.layout.isMonospaced),
+              color: NSColor(color.text)
+            )
           )
         } else {
           Text("This note is gone.")
@@ -114,6 +117,10 @@ struct StickyTitleBar: View {
     Toggle("Translucent", isOn: Binding(
       get: { controller.layout.isTranslucent },
       set: { _ in controller.toggleTranslucent() }
+    ))
+    Toggle("Monospaced", isOn: Binding(
+      get: { controller.layout.isMonospaced },
+      set: { _ in controller.toggleMonospaced() }
     ))
     Button(controller.layout.isCollapsed ? "Expand" : "Collapse") {
       controller.toggleCollapsed()

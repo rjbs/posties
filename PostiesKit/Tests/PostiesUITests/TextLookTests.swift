@@ -129,3 +129,7 @@ private let everyStyle: [[Run]] = [[
   pasted.append(NSAttributedString(string: "i", attributes: [.font: italic]))
   #expect(RichText(pasted) == RichText(paragraphs: [[Run("b", Style(bold: true)), Run("i", Style(italic: true))]]))
 }
+
+@MainActor @Test func stylesSurviveTheMonospacedFace() {
+  checkRoundTrip(everyStyle, string: "plain bolditalicboth", font: .monospacedSystemFont(ofSize: 13, weight: .regular))
+}

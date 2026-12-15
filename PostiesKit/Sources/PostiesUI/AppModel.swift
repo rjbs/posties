@@ -47,27 +47,21 @@ public final class AppModel {
 
   // MARK: - Appearance
   //
-  // The typeface and size of every sticky's text.  They are this Mac's
-  // preference, kept in user defaults; nothing about them syncs.
-
-  /// The font family, or `nil` for the system font.
-  public var fontFamily: String? = UserDefaults.standard.string(forKey: "fontFamily") {
-    didSet { UserDefaults.standard.set(fontFamily, forKey: "fontFamily") }
-  }
+  // The size of every sticky's text.  It is this Mac's preference, kept
+  // in user defaults; nothing about it syncs.  The typeface is the system
+  // font, or its monospaced face for a sticky switched to that.
 
   public var fontSize: Double = UserDefaults.standard.object(forKey: "fontSize") as? Double ?? 13 {
     didSet { UserDefaults.standard.set(fontSize, forKey: "fontSize") }
   }
 
-  /// The font stickies are drawn in, at a size kept between 8 and 72
-  /// points.  A family no longer installed falls back to the system font.
-  var textFont: NSFont {
+  /// The font stickies are drawn in, proportional or monospaced, at a
+  /// size kept between 8 and 72 points.
+  func textFont(monospaced: Bool) -> NSFont {
     let size = CGFloat(min(max(fontSize, 8), 72))
-    guard let fontFamily,
-          NSFontManager.shared.availableFontFamilies.contains(fontFamily),
-          let font = NSFont(descriptor: NSFontDescriptor(fontAttributes: [.family: fontFamily]), size: size)
-    else { return .systemFont(ofSize: size) }
-    return font
+    return monospaced
+      ? .monospacedSystemFont(ofSize: size, weight: .regular)
+      : .systemFont(ofSize: size)
   }
 
   public init() {}

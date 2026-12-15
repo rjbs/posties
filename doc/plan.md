@@ -36,10 +36,14 @@ from a Fastmail account, synced over JMAP with Jinx (`../jinx`).
   database file, which also holds that account's local sticky state.
 - **Credentials are API tokens**, one per account, stored in the
   Keychain.  Notes are not in a public OAuth scope, so OAuth waits.
-- **UI is SwiftUI**: one `WindowGroup(for:)` scene per sticky with
-  `.windowStyle(.plain)`, drawing its own colored body and title bar.  A
-  small `NSWindow` accessor handles what SwiftUI cannot: exact frame
-  restore, collapse, translucency.
+- **Each sticky is an AppKit window holding SwiftUI.**  The window is a
+  borderless `NSWindow`, made and tracked by the app model; its contents
+  are a SwiftUI view drawing the colored body and title bar.  SwiftUI
+  scenes were the first plan, but nearly everything a sticky does is
+  per-window behavior SwiftUI offers only per scene or not at all: exact
+  frames from the database, floating, collapse, and reopening at launch
+  without a view to do it from.  The notes list and Settings are
+  SwiftUI scenes.
 
 ## Phases
 
